@@ -13,7 +13,7 @@ import type { MessageDraft } from './messageText'
  *   - pages, recentActivity, pastAdhocActivity, siteMetrics, monthlyUsage/Extra
  *   - technicalItems (kryds af / tilføj efterhånden som fundamentet kommer på plads)
  *   - buildPages (hvilke sider der skal bygges)
- *   - keywordNotes, analyticsNote, retainerHours, lastUpdated, siteLaunchDate
+ *   - keywordNotes, analyticsNote, retainerHours, lastUpdated, siteLaunchDate, brandQueryPattern
  */
 
 export type SeoStatus = 'done' | 'partial' | 'missing'
@@ -1503,6 +1503,13 @@ export type SeoSnapshot = {
  * Udfyld pr. kunde; null = ingen markering.
  */
 export const siteLaunchDate: string | null = '2026-05-08'
+
+/**
+ * Søgninger på firmanavnet (regex, fx /firmanavn|firma navn/i). Holdes ude af
+ * "Søgeord i bevægelse", så listen viser de søgninger, SEO-arbejdet skal flytte.
+ * Udfyld pr. kunde ud fra kundens søgninger i Search Console; null = ingen filtrering.
+ */
+export const brandQueryPattern: RegExp | null = /horizen|horisen/i
 
 /**
  * Sidste dag, tallene fra Google Analytics må bruges på fanen Performance →

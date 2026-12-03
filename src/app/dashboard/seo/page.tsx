@@ -46,6 +46,9 @@ import ToolsTab from './ToolsTab'
 import FoldSection from './FoldSection'
 import SearchTrendChart from './SearchTrendChart'
 import { getSearchTrend, type SearchTrend } from './searchTrend'
+import { getKeywordMovement, type KeywordMovement } from './keywordMovement'
+import KeywordMovementSection from './KeywordMovementSection'
+import { findMovement, MovementInline } from './MovementBadge'
 import {
 	AiVisitsSection,
 	LeadsSection,
@@ -1266,11 +1269,14 @@ function PageMetricRow({
 	page,
 	topQueries,
 	hasData,
+	movement,
 }: {
 	page: PageDetail
 	topQueries?: SearchQuery[]
 	hasData: boolean
+	movement?: KeywordMovement | null
 }) {
+	const moved = findMovement(movement, page.keywords.primary)
 	const match = matchQuery(page.keywords.primary, topQueries)
 	const cells: { label: string; value: string }[] = [
 		{
@@ -1299,7 +1305,15 @@ function PageMetricRow({
 				</div>
 				<span className="text-xs text-foreground/50">Målsøgeord: {page.keywords.primary}</span>
 			</div>
-			<div className="mt-4 grid grid-cols-3 gap-4">
+			<div className={`mt-4 grid gap-4 ${movement ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
+				{movement && (
+					<div>
+						<span className="text-xs font-medium tracking-[0.1em] text-muted uppercase">Udvikling</span>
+						<div className="mt-1 text-base text-foreground">
+							<MovementInline row={moved} />
+						</div>
+					</div>
+				)}
 				{cells.map((c) => (
 					<div key={c.label}>
 						<span className="text-xs font-medium tracking-[0.1em] text-muted uppercase">
@@ -1463,9 +1477,11 @@ function SeasonTab({
 function AnalyticsTab({
 	snapshots,
 	searchTrend,
+	movement,
 }: {
 	snapshots: SeoSnapshot[]
 	searchTrend: SearchTrend | null
+	movement: KeywordMovement | null
 }) {
 	const hasData = snapshots.length > 0
 	const latest = snapshots[0]
@@ -1556,6 +1572,16 @@ function AnalyticsTab({
 				</FoldSection>
 			)}
 
+			{/* Søgeord i bevægelse: placering før og nu pr. søgning (keywordMovement.ts) */}
+			{movement && (
+				<FoldSection
+					title="Søgeord i bevægelse"
+					summary={`Hvilke søgninger gik frem og tilbage, ${movement.before.label} mod ${movement.now.label}`}
+				>
+					<KeywordMovementSection movement={movement} />
+				</FoldSection>
+			)}
+
 			{/* Top-søgninger (nyeste måned) */}
 			{hasData && latest.topQueries && latest.topQueries.length > 0 && (
 				<FoldSection
@@ -1604,7 +1630,7 @@ function AnalyticsTab({
 			<FoldSection title="Jeres målsøgeord" summary="Det søgeord, hver side går efter, og hvor sitet ligger">
 				<p className="mb-4 text-sm text-muted">
 					{hasData
-						? `Hvor sitet ligger på det søgeord, hver side går efter (${formatMonth(latest.month)}).`
+						? `Hvor sitet ligger på det søgeord, hver side går efter (${formatMonth(latest.month)}).${movement ? ` Udvikling: plads ${movement.before.label} → ${movement.now.label}.` : ''}`
 						: 'De søgeord, hver side går efter. Placeringer vises, når der er data.'}
 				</p>
 				<div className="mb-6">
@@ -1623,7 +1649,7 @@ function AnalyticsTab({
 				) : (
 					<div className="space-y-3">
 						{pages.map((p) => (
-							<PageMetricRow key={p.slug} page={p} topQueries={latest?.topQueries} hasData={hasData} />
+							<PageMetricRow movement={movement} key={p.slug} page={p} topQueries={latest?.topQueries} hasData={hasData} />
 						))}
 					</div>
 				)}
@@ -1768,7 +1794,7 @@ export default async function SeoOverviewPage({
 		}))
 	const directoryMarks = await getDirectoryMarks()
 	const sentMessages = isHorizen ? await getSentMessages() : []
-	const [snapshots, seoCheckRun, leadRows, aiRows, searchTrend, pageHealth, visits, companies] = await Promise.all([
+	const [snapshots, seoCheckRun, leadRows, aiRows, searchTrend, pageHealth, visits, companies, keywordMovement] = await Promise.all([
 		getSnapshots(),
 		getSeoCheckRun(),
 		getSiteEvents<LeadEvent>('leadEvent', 'type, path, source, createdAt'),
@@ -1779,6 +1805,8 @@ export default async function SeoOverviewPage({
 		getVisits(),
 		// Virksomheder ud fra netværket (src/lib/companies.ts)
 		getCompanies(),
+		// Placering før og nu pr. søgning (src/app/dashboard/seo/keywordMovement.ts)
+		getKeywordMovement(),
 	])
 	const leadEvents = leadRows ?? []
 	const aiVisits = aiRows ?? []
@@ -1935,7 +1963,7 @@ export default async function SeoOverviewPage({
 				title="Status pr. side"
 				description="Søg og filtrér i siderne, og klik en side i tabellen for at se dens status, søgeord, næste skridt og to-do. Grøn = færdig, gul = i gang, rød = mangler."
 			/>
-			<PagesTabs pages={pages} />
+			<PagesTabs movement={keywordMovement} pages={pages} />
 			<p
 				className="mt-6 rounded-2xl p-5 text-xs leading-relaxed"
 				style={{
@@ -2906,7 +2934,7 @@ export default async function SeoOverviewPage({
 						{
 							id: 'seo',
 							label: 'SEO',
-							content: <AnalyticsTab snapshots={snapshots} searchTrend={searchTrend} />,
+							content: <AnalyticsTab snapshots={snapshots} searchTrend={searchTrend} movement={keywordMovement} />,
 						},
 						// Kunden ser først fanen, når der er aftalte mål; Horizen altid
 						...(goalMonths.length > 0 || isHorizen || seoLocked

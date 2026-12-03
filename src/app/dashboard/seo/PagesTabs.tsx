@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { keywordMetrics, type PageDetail, type SeoStatus } from './data'
 import { STATUS_META, StatusBadge } from './statusMeta'
+import type { KeywordMovement } from './keywordMovement'
+import { findMovement, MovementInline, MovementBadge, fmtPos } from './MovementBadge'
 import { ink, muted, white, withAlpha } from './_tokens'
 
 /** Målgruppe for sider uden `segment`, når andre sider har en. */
@@ -151,11 +153,14 @@ function sdColor(sd: number): string {
 function KeywordPill({
 	keyword,
 	primary = false,
+	movement,
 }: {
 	keyword: string
 	primary?: boolean
+	movement?: KeywordMovement | null
 }) {
 	const metric = keywordMetrics[cleanKeyword(keyword)]
+	const moved = findMovement(movement, keyword)
 	return (
 		<span
 			className={`bg-foreground/[0.04] text-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${
@@ -174,13 +179,23 @@ function KeywordPill({
 					</span>
 				</span>
 			)}
+			{moved?.now && (
+				<span
+					className="inline-flex items-center gap-1 font-normal whitespace-nowrap"
+					style={{ fontSize: '11px', color: muted }}
+				>
+					· plads {moved.before ? `${fmtPos(moved.before.position)} → ` : ''}
+					{fmtPos(moved.now.position)}
+					<MovementBadge row={moved} size="xs" />
+				</span>
+			)}
 		</span>
 	)
 }
 
 /* ─── Detalje-visning ───────────────────────────────────────── */
 
-function PageDetailView({ page }: { page: PageDetail }) {
+function PageDetailView({ page, movement }: { page: PageDetail; movement?: KeywordMovement | null }) {
 	return (
 		<div className="space-y-8">
 			<div className="border-foreground/10 flex flex-wrap items-baseline justify-between gap-3 border-b pb-5">
@@ -221,7 +236,7 @@ function PageDetailView({ page }: { page: PageDetail }) {
 						<span className="text-foreground/50 w-24 shrink-0 text-xs">
 							Primært
 						</span>
-						<KeywordPill keyword={page.keywords.primary} primary />
+						<KeywordPill keyword={page.keywords.primary} primary movement={movement} />
 					</div>
 					{page.keywords.secondary.length > 0 && (
 						<div className="flex flex-wrap items-baseline gap-2">
@@ -230,7 +245,7 @@ function PageDetailView({ page }: { page: PageDetail }) {
 							</span>
 							<div className="flex flex-wrap gap-2">
 								{page.keywords.secondary.map((kw) => (
-									<KeywordPill key={kw} keyword={kw} />
+									<KeywordPill key={kw} keyword={kw} movement={movement} />
 								))}
 							</div>
 						</div>
@@ -405,7 +420,14 @@ function Dash() {
 
 /* ─── Søgning, filtre, tabel + detalje ──────────────────────── */
 
-export default function PagesTabs({ pages }: { pages: PageDetail[] }) {
+export default function PagesTabs({
+	pages,
+	movement,
+}: {
+	pages: PageDetail[]
+	/** Placering før og nu pr. søgning (keywordMovement.ts); null uden Search Console. */
+	movement?: KeywordMovement | null
+}) {
 	const [activeSlug, setActiveSlug] = useState(pages[0]?.slug)
 	const active = pages.find((p) => p.slug === activeSlug) ?? pages[0]
 
@@ -440,7 +462,7 @@ export default function PagesTabs({ pages }: { pages: PageDetail[] }) {
 
 	if (!active) return null
 
-	const colCount = 3 + (hasSegments ? 1 : 0) + (hasMetrics ? 2 : 0)
+	const colCount = 3 + (hasSegments ? 1 : 0) + (hasMetrics ? 2 : 0) + (movement ? 1 : 0)
 
 	return (
 		<div>
@@ -518,6 +540,11 @@ export default function PagesTabs({ pages }: { pages: PageDetail[] }) {
 							{hasSegments && <Th>Målgruppe</Th>}
 							<Th>Status</Th>
 							<Th>Primært søgeord</Th>
+							{movement && (
+								<Th>
+									<span title={`Plads i Google, ${movement.before.label} → ${movement.now.label}`}>Placering</span>
+								</Th>
+							)}
 							{hasMetrics && (
 								<>
 									<Th num sortKey="volume" activeSort={sort} onSort={setSort}>
@@ -587,6 +614,11 @@ export default function PagesTabs({ pages }: { pages: PageDetail[] }) {
 											{p.keywords.primary}
 										</span>
 									</Td>
+									{movement && (
+										<Td>
+											<MovementInline row={findMovement(movement, p.keywords.primary)} />
+										</Td>
+									)}
 									{hasMetrics && (
 										<>
 											<Td num>
@@ -624,7 +656,7 @@ export default function PagesTabs({ pages }: { pages: PageDetail[] }) {
 			</div>
 
 			<div className="border-foreground/[0.08] bg-white mt-6 rounded-2xl border p-6 md:p-8">
-				<PageDetailView page={active} />
+				<PageDetailView movement={movement} page={active} />
 			</div>
 		</div>
 	)

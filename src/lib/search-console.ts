@@ -132,6 +132,46 @@ export async function fetchSearchConsoleQueries(
 	}))
 }
 
+/**
+ * Alle søgninger (query-dimensionen) i en vilkårlig periode, til sammenligning
+ * af placeringer mellem to perioder (keywordMovement.ts). Op til `limit` rækker.
+ */
+export async function fetchSearchConsoleQueryRange(
+	site: string,
+	startDate: string,
+	endDate: string,
+	limit = 1000,
+): Promise<SearchConsoleQuery[]> {
+	const token = await getAccessToken()
+	const url = `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
+		site,
+	)}/searchAnalytics/query`
+	const res = await fetch(url, {
+		method: 'POST',
+		headers: {
+			Authorization: `Bearer ${token}`,
+			'Content-Type': 'application/json',
+		},
+		body: JSON.stringify({ startDate, endDate, dimensions: ['query'], rowLimit: limit }),
+	})
+	if (!res.ok)
+		throw new Error(`Search Console (søgeord, periode) ${res.status}: ${await res.text()}`)
+	const rows: Array<{
+		keys?: string[]
+		clicks?: number
+		impressions?: number
+		ctr?: number
+		position?: number
+	}> = (await res.json()).rows ?? []
+	return rows.map((r) => ({
+		query: r.keys?.[0] ?? '',
+		clicks: Math.round(r.clicks ?? 0),
+		impressions: Math.round(r.impressions ?? 0),
+		ctr: Math.round((r.ctr ?? 0) * 1000) / 10,
+		position: Math.round((r.position ?? 0) * 10) / 10,
+	}))
+}
+
 export type SearchConsolePage = {
 	page: string
 	clicks: number
