@@ -2204,7 +2204,7 @@ export default async function SeoOverviewPage({
 				/>
 			) : (
 				<p className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.03] px-5 py-4 text-sm text-foreground/70">
-					Der er ingen rapport fra SEO-spejderen for {formatMonth(checklistMonth).toLowerCase()} endnu. Den kommer den 4. i måneden om natten.
+					Der er ingen rapport fra SEO-spejderen for {formatMonth(checklistMonth).toLowerCase()} endnu. Den kommer den 3. i måneden ved 5-tiden om morgenen, når månedens tal er hentet.
 				</p>
 			)}
 			<MonthlyChecklist
