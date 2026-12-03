@@ -13,7 +13,7 @@ import type { MessageDraft } from './messageText'
  *   - pages, recentActivity, pastAdhocActivity, siteMetrics, monthlyUsage/Extra
  *   - technicalItems (kryds af / tilføj efterhånden som fundamentet kommer på plads)
  *   - buildPages (hvilke sider der skal bygges)
- *   - keywordNotes, analyticsNote, retainerHours, lastUpdated, siteLaunchDate
+ *   - keywordNotes, analyticsNote, retainerHours, lastUpdated, siteLaunchDate, brandQueryPattern
  */
 
 export type SeoStatus = 'done' | 'partial' | 'missing'
@@ -66,6 +66,28 @@ export type PageDetail = {
 	 * "Ikke indekseret"-mærke, og SEO-tjekket forventer noindex på siden.
 	 */
 	indexing?: 'index' | 'noindex'
+	/**
+	 * Forslag til title, meta og overskrifter (on-page-plan). Vises på siden under
+	 * "Sider & søgeord" som Nu / Forslag. `approved` sættes, når forslaget er godkendt;
+	 * indtil da står det som "Afventer godkendelse", og intet ændres på sitet.
+	 */
+	plan?: PagePlan
+}
+
+export type PagePlan = {
+	/** ISO-dato for godkendelse. Undefined = afventer godkendelse. */
+	approved?: string
+	/** Sidens nuværende title og H1, så forslaget kan læses op imod dem. */
+	current: { title: string; meta?: string; h1: string }
+	proposed: {
+		title: string
+		meta: string
+		h1: string
+		/** Nye eller ændrede H2'ere. */
+		h2?: string[]
+	}
+	/** Hvorfor netop dette søgeord: data fra Search Console og søgeordsværktøj. */
+	why: string
 }
 
 /**
@@ -76,7 +98,82 @@ export type PageDetail = {
  */
 export type KeywordMetric = { volume: number; sd: number; cpc?: number }
 
-export const keywordMetrics: Record<string, KeywordMetric> = {}
+/** Ubersuggest, Danmark, hentet 27/11-2026. cpc i kr. (Google Ads-klikpris). */
+export const keywordMetrics: Record<string, KeywordMetric> = {
+	// Forside og bureau-betegnelser
+	"digitalt bureau aarhus": { volume: 70, sd: 56, cpc: 144 },
+	"webbureau aarhus": { volume: 140, sd: 9, cpc: 57 },
+	"webbureau århus": { volume: 140, sd: 8, cpc: 103 },
+	"marketingbureau aarhus": { volume: 210, sd: 39, cpc: 30 },
+	"designbureau": { volume: 210, sd: 20, cpc: 26 },
+	"digitalt designbureau": { volume: 70, sd: 11, cpc: 26 },
+	// Webudvikling
+	"hjemmeside pris": { volume: 720, sd: 11, cpc: 83 },
+	"pris på hjemmeside": { volume: 1000, sd: 17, cpc: 96 },
+	"hvad koster en hjemmeside": { volume: 210, sd: 17, cpc: 58 },
+	"ny hjemmeside": { volume: 480, sd: 32, cpc: 73 },
+	"webdesigner": { volume: 210, sd: 13, cpc: 101 },
+	"udvikling hjemmeside": { volume: 390, sd: 22, cpc: 72 },
+	// UI/UX
+	"ui ux design": { volume: 1600, sd: 26, cpc: 31 },
+	"ux designer": { volume: 590, sd: 14, cpc: 13 },
+	"ui ux": { volume: 170, sd: 15, cpc: 21 },
+	"ux bureau": { volume: 50, sd: 11, cpc: 18 },
+	"brugeroplevelse": { volume: 90, sd: 12, cpc: 28 },
+	// Branding
+	"visuel identitet": { volume: 210, sd: 7, cpc: 49 },
+	"branding": { volume: 590, sd: 24, cpc: 21 },
+	"branding strategi": { volume: 140, sd: 12, cpc: 58 },
+	"designmanual": { volume: 260, sd: 22, cpc: 37 },
+	"branding bureau": { volume: 70, sd: 9, cpc: 43 },
+	// Grafisk design
+	"grafiker": { volume: 880, sd: 18, cpc: 14 },
+	"grafisk design": { volume: 1600, sd: 17, cpc: 18 },
+	"grafiker pris": { volume: 70, sd: 7, cpc: 13 },
+	"freelance grafiker": { volume: 70, sd: 14, cpc: 40 },
+	"grafisk bureau": { volume: 90, sd: 29, cpc: 61 },
+	// WordPress
+	"wordpress hjælp": { volume: 140, sd: 8, cpc: 71 },
+	"hjælp til wordpress hjemmeside": { volume: 110, sd: 8, cpc: 81 },
+	"wordpress vedligeholdelse": { volume: 50, sd: 9, cpc: 56 },
+	"wordpress hjemmeside hjælp": { volume: 140, sd: 19, cpc: 140 },
+	"wordpress support": { volume: 50, sd: 51, cpc: 88 },
+	// SEO (ny side)
+	"seo bureau": { volume: 590, sd: 16, cpc: 93 },
+	"seo optimering": { volume: 390, sd: 8, cpc: 121 },
+	"seo priser": { volume: 480, sd: 7, cpc: 91 },
+	"seo ekspert": { volume: 720, sd: 19, cpc: 154 },
+	"seo konsulent": { volume: 320, sd: 16, cpc: 258 },
+	"seo bureau aarhus": { volume: 110, sd: 24, cpc: 213 },
+	// AI Search
+	"geo optimering": { volume: 110, sd: 10, cpc: 40 },
+	"geo seo": { volume: 210, sd: 23, cpc: 80 },
+	"generative engine optimization": { volume: 140, sd: 31, cpc: 46 },
+	"hvad er geo": { volume: 110, sd: 11 },
+	"ai seo": { volume: 320, sd: 58, cpc: 77 },
+	// Blog
+	"hvad er seo": { volume: 480, sd: 33, cpc: 22 },
+	"hvad er seo optimering": { volume: 90, sd: 11, cpc: 21 },
+	"seo optimering for begyndere": { volume: 70, sd: 13, cpc: 68 },
+	"søgeordsanalyse": { volume: 170, sd: 14 },
+	"søgemaskineoptimering tips": { volume: 880, sd: 11 },
+	"seo tips": { volume: 480, sd: 69 },
+	"lokal seo": { volume: 170, sd: 11 },
+	"ai webdesign": { volume: 30, sd: 30, cpc: 38 },
+	// Ressourcer
+	"designprincipper": { volume: 140, sd: 11 },
+	"gestaltlove": { volume: 1600, sd: 14 },
+	"normans designprincipper": { volume: 70, sd: 18 },
+	"arbejdshukommelse": { volume: 320, sd: 12 },
+	"flow teori": { volume: 390, sd: 23 },
+	"kognitive bias": { volume: 210, sd: 15 },
+	"ockhams ragekniv": { volume: 170, sd: 24 },
+	"occam's razor": { volume: 1000, sd: 48 },
+	"paretoprincippet": { volume: 70, sd: 9 },
+	// Øvrige
+	"hjemmeside til forening": { volume: 140, sd: 8, cpc: 36 },
+	"hjemmeside forening": { volume: 210, sd: 11 },
+}
 
 type RoadmapPhase = {
 	title: string
@@ -113,7 +210,38 @@ export type FocusItem = {
 	done?: boolean
 }
 
-export const focusItems: FocusItem[] = []
+export const focusItems: FocusItem[] = [
+	{
+		title: "Godkend SEO-planen side for side",
+		why: "Planen under Sider & søgeord foreslår nye søgeord, titler, meta og H1 på 19 sider. Intet ændres på sitet, før den er godkendt.",
+		when: "Snarest",
+		who: "Andreas",
+		urgent: true,
+		addedAt: "2026-11-27",
+	},
+	{
+		title: "Forsiden: \"digitalt bureau og webbureau i Aarhus\"",
+		why: "\"digitalt bureau aarhus\" giver ca. 1.450 visninger om måneden på pos. 6-7, men 0 klik, og \"webbureau aarhus\" er det letteste købsord (SD 8-9). Den største og billigste gevinst på sitet.",
+		when: "Lige efter godkendelse",
+		who: "Horizen",
+		urgent: true,
+		addedAt: "2026-11-27",
+	},
+	{
+		title: "Byg SEO-siden (/marketing/seo)",
+		why: "\"seo bureau\" 590/md (SD 16), \"seo priser\" 480/md (SD 7) og \"seo optimering\" 390/md (SD 8), med klikpriser på 90-260 kr. Menupunktet findes allerede, men giver 404.",
+		when: "December",
+		who: "Horizen",
+		addedAt: "2026-11-27",
+	},
+	{
+		title: "Webudvikling: beslut afsnit om pris",
+		why: "Prisklyngen (\"hjemmeside pris\", \"pris på hjemmeside\" m.fl., op til 1.000/md pr. variant, SD 11-17) er sitets største lette købsord. Det kræver en prisramme, som kun Andreas kan sætte.",
+		when: "Ca. 15/12",
+		who: "Andreas",
+		addedAt: "2026-11-27",
+	},
+]
 
 export type BuildPriority = 1 | 2 | 3 | 4
 export type ImpactLevel = 'high' | 'medium' | 'low'
@@ -208,7 +336,7 @@ export const brand = {
 
 /** Fast placeholder-dato. Bump denne (og opdatér indholdet) ved hver SEO-ændring;
  *  værdien driver også "nyt siden sidst"-prikken på Studio-værktøjet. */
-export const lastUpdated = '2026-11-05'
+export const lastUpdated = '2026-11-27'
 
 /* ─── Timetæller (retainer) ───────────────────────────────────
  *
@@ -724,173 +852,606 @@ export const technicalItems: TechnicalItem[] = [
 ]
 
 export const keywordNotes =
-	'Tilføj sidernes søgeord her. Behandl dem som hypoteser indtil de er bekræftet i Google Search Console (når sitet har trafik) og et søgeordsværktøj. Behandl indtil da listen som et udgangspunkt, ikke en facitliste.'
+	'Strategi (27/11-2026): hver side går efter det stærkeste ord i sin kategori, målt på søgevolumen, sværhedsgrad (SD), klikpris og om sitet allerede rangerer. Forsiden er "digitalt bureau og webbureau i Aarhus", SEO-siden tager "seo bureau", og ingen to sider går efter samme ord. Vol./md og SD er fra Ubersuggest (Danmark); visninger og positioner er fra Search Console (seneste 3 måneder). Ubersuggest undervurderer lokale ord: "digitalt bureau aarhus" står til 70/md, men giver ca. 1.450 visninger om måneden i Search Console. Forslagene afventer godkendelse, og intet er ændret på sitet endnu.'
 
 export const pages: PageDetail[] = [
+	/* ── Forside ─────────────────────────────────────────────── */
 	{
-		"name": "Forsiden",
-		"slug": "/",
-		"status": "done",
-		"keywords": {
-			"primary": "digital design bureau",
-			"secondary": [
-				"digitalt design bureau",
-				"digitalt bureau ux"
-			]
+		name: "Forsiden",
+		slug: "/",
+		status: "partial",
+		segment: "Kerne",
+		keywords: {
+			primary: "digitalt bureau aarhus",
+			secondary: ["webbureau aarhus", "webbureau århus", "digital marketing bureau aarhus", "marketingbureau aarhus"],
 		},
-		"nextStep": "Domæne skiftet til horizen.dk + canonical live (22. juli). Afventer at Google flytter indeksering til non-www + næste måling (20. aug). Primary keyword ligger pos 9,14 — skub mod top 5.",
-		"completedTasks": [
+		keywordsVerified: "2026-11-27",
+		nextStep:
+			"Forsiden skal være \"digitalt bureau og webbureau i Aarhus\". Uden \"design\": den betegnelse var aldrig en søgning. \"digitalt bureau aarhus\" er det, der har mest varme i virkeligheden (ca. 1.450 visninger om måneden, pos. 6-7), og \"webbureau aarhus\" er det letteste købsord (SD 8-9). Marketing-, SEO- og AI-bureau er vejet og fravalgt til forsiden. Afventer godkendelse.",
+		completedTasks: [
 			"Title-tag opdateret med primary keyword",
 			"Meta description med 8+ års erfaring + service-paletten",
-			"Semantisk h1 (eyebrow) med 'digital design bureau'",
-			"Visuelt brand bevaret (SOLUTIONS CRAFTED som <p>)",
-			"Schema.org udvidet til ProfessionalService + PostalAddress (Aarhus)",
-			"hasOfferCatalog med alle 5 service-sider",
-			"Alt-tekster på hero staff-billeder + cases",
-			"Aria-labels på service-links",
-			"ServicesSection subtitle med primary keyword",
-			"Footer-beskrivelse opdateret",
-			"Layout default metadata opdateret",
-			"PageSpeed / Core Web Vitals audit kørt (desktop 🟡, mobile 🔴)",
-			"Google Tag Manager + GA4 lazy-loaded (245 kb flyttet væk fra critical path)",
-			"Trustpilot review-schema: AggregateRating + 7 Review-objekter på ProfessionalService"
+			"Schema.org ProfessionalService + PostalAddress (Aarhus) + hasOfferCatalog",
+			"Trustpilot review-schema: AggregateRating + Review-objekter",
+			"Google Tag Manager + GA4 lazy-loaded",
+			"Bureau-betegnelser sammenlignet: digitalt, web, marketing, SEO, reklame, design og AI (27/11)",
 		],
-		"pendingTasks": [
-			"Re-kør PageSpeed audit efter de 2 fix er deployed",
-			"Yderligere internal linking fra service-sider tilbage til forsiden"
-		]
-	},
-	{
-		"name": "Webudvikling",
-		"slug": "/services/webudvikling",
-		"status": "done",
-		"keywords": {
-			"primary": "ny hjemmeside",
-			"secondary": [
-				"professionel hjemmeside",
-				"webudvikling"
-			]
-		},
-		"nextStep": "Sidens snit er 6,57, men det er på lav-volumen queries — på target-keywordet 'ny hjemmeside' (590 vol) ranker vi ikke i top endnu (derfor Aktuel = —). Mål <30 = realistisk første milepæl på et svært keyword; strammes når vi er inde på side 1-3. Re-indeksering anmodet (22. juli).",
-		"completedTasks": [
-			"Search Console-research kørt",
-			"Ubersuggest keyword-research (15+ kandidater testet)",
-			"SERP-analyse på top 3 kandidater",
-			"Anti-kannibaliserings-tjek mod forsiden — ingen overlap",
-			"Strategi-dokument skrevet",
-			"Title-tag opdateret med primary keyword",
-			"Meta description opdateret med Next.js + React + teknisk fundament",
-			"Schema.org Service auto-opdateret via metadata",
-			"Hero-body: 'enhver hjemmeside' → 'enhver ny hjemmeside'",
-			"H1 og visuel copy bevaret 1:1",
-			"Deployed til main",
-			"Anmodet om re-indeksering i Search Console"
+		pendingTasks: [
+			"Godkend betegnelsen og forslaget til title, meta og H1",
+			"Ret title, meta og H1 i koden (og footer-beskrivelse og schema-description, så de siger det samme)",
+			"Interne links fra Om os, cases og blog med ankerteksten \"digitalt bureau i Aarhus\"",
+			"Mål klik og position på begge klynger 4 uger efter ændringen",
 		],
-		"pendingTasks": []
-	},
-	{
-		"name": "UI/UX Design",
-		"slug": "/services/ui-ux-design",
-		"status": "missing",
-		"keywords": {
-			"primary": "",
-			"secondary": []
+		plan: {
+			current: {
+				title: "Digitalt design bureau i Aarhus, Horizen",
+				meta: "Digitalt design bureau i Aarhus med 8+ års erfaring. Vi laver hjemmesider, branding og UI/UX, og AI er værktøjet, der gør, at vi kan levere mere.",
+				h1: "Digitalt design bureau",
+			},
+			proposed: {
+				title: "Digitalt bureau og webbureau i Aarhus | Horizen",
+				meta: "Horizen er et digitalt bureau og webbureau i Aarhus. Vi bygger hjemmesider og står for SEO, branding og UI/UX, så I bliver fundet i Google og AI-søgning.",
+				h1: "Digitalt bureau i Aarhus",
+				h2: ["Services: \"Hjemmesider, SEO og design fra ét bureau\""],
+			},
+			why: "Bureau-betegnelser for Aarhus sammenlignet (Ubersuggest vol./md og SD, Search Console-visninger på 3 mdr. og position): \"digitalt bureau aarhus\" 70/SD 56, men 4.371 visninger på fire stavemåder, pos. 6-7. Ubersuggest undervurderer den kraftigt. \"webbureau aarhus\" + \"århus\" 140+140/SD 8-9, 779 visninger, pos. 43-49. \"marketingbureau aarhus\" 210/SD 39 og \"marketing bureau aarhus\" 170/SD 51, 683 visninger, pos. 19-48. \"digital marketing bureau aarhus\" 731 visninger, pos. 15,5. \"seo bureau aarhus\" 110/SD 24 (hører til SEO-siden, så de to sider ikke konkurrerer). \"reklamebureau aarhus\" 110/SD 25. \"ai bureau\" 30/SD 33. \"digital design bureau\" 70/SD 71. Konklusion: digitalt bureau har mest varme og er tættest på top 3; webbureau er lettest og har tydeligst købsintention. Begge står i title og meta.",
 		},
-		"nextStep": "Ligger pos 7,12 (34 visn/3 mdr) — arver redirect-trafik fra /digital-design/. SEO-cyklus skal køres snarest for at fange volumen-keywords.",
-		"completedTasks": [],
-		"pendingTasks": [
-			"Search Console-research: hvad rangerer siden allerede på?",
-			"Ubersuggest-research: find primary + secondaries",
-			"Anti-kannibaliserings-tjek (forsiden targeter 'digital design bureau' og 'digitalt bureau ux' — vi må ikke kannibalisere)",
-			"Skriv strategi-dokument",
-			"Optimér copy",
-			"Deploy + test"
-		]
 	},
+
+	/* ── Ydelsessider ────────────────────────────────────────── */
 	{
-		"name": "Branding",
-		"slug": "/services/branding",
-		"status": "missing",
-		"keywords": {
-			"primary": "",
-			"secondary": []
+		name: 'Webudvikling',
+		slug: '/services/webudvikling',
+		status: 'partial',
+		segment: 'Ydelser',
+		keywords: {
+			primary: 'hjemmeside pris',
+			secondary: ['pris på hjemmeside', 'hvad koster en hjemmeside', 'ny hjemmeside', 'webdesigner', 'udvikling hjemmeside'],
 		},
-		"nextStep": "Pos 1,54 men kun 35 visn/3 mdr — det er brand-søgninger ('horizen branding'), ikke volumen-keywords. SEO-cyklus klar til at starte.",
-		"completedTasks": [
-			"Slug omdøbt fra 'branding-logo' til 'branding'"
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Gå efter priskluster: "hjemmeside pris" og dens varianter er den største købsklynge i hele researchen (op til ca. 1.000/md pr. variant, SD 11-19). Det kræver en ny sektion om pris på siden. Afventer godkendelse og en prisramme.',
+		completedTasks: [
+			'Search Console- og Ubersuggest-research (juli)',
+			'Title og meta med "ny hjemmeside" (juli)',
+			'Søgeord tjekket bredt igen (27/11): skift til priskluster foreslået',
 		],
-		"pendingTasks": [
-			"Search Console-research",
-			"Ubersuggest-research",
-			"Anti-kannibaliserings-tjek",
-			"Skriv strategi",
-			"Optimér copy",
-			"Deploy + test"
-		]
+		pendingTasks: [
+			'Beslut prisramme til sektionen "Hvad koster en ny hjemmeside?"',
+			'Skriv sektionen: hvad prisen afhænger af, og hvad der er med',
+			'Ret title, meta og H1 i src/data/services/webudvikling.ts',
+			'FAQPage-schema på prisspørgsmålene',
+		],
+		plan: {
+			current: {
+				title: 'Ny hjemmeside, bygget til at holde | Horizen',
+				meta: 'Professionel hjemmeside med Next.js og React. 100-300 timers teknisk fundament. Webudvikling der konverterer, performer og holder i årevis.',
+				h1: 'Hjemmesider er blevet en commodity. Vi kombinerer erfaring med AI, ikke omvendt.',
+			},
+			proposed: {
+				title: 'Hvad koster en ny hjemmeside? Priser og proces | Horizen',
+				meta: 'Se hvad en ny hjemmeside koster, og hvad prisen dækker: design, udvikling, SEO og et teknisk fundament, der holder i årevis. Webbureau i Aarhus.',
+				h1: 'En ny hjemmeside, bygget til at holde.',
+				h2: [
+					'Ny sektion: "Hvad koster en ny hjemmeside?" med prisramme',
+					'Ny sektion: "Hvad får du for prisen?"',
+					'"Hjemmesider er blevet en commodity. Vi kombinerer erfaring med AI, ikke omvendt." flyttes ned som intro under H1',
+				],
+			},
+			why: 'Ubersuggest: "hjemmeside pris" 720/md (SD 11), "pris for hjemmeside" 880 (SD 11), "pris på hjemmeside" 1.000 (SD 17) og "hvad koster en hjemmeside" 210 (SD 17), alle med klikpris 58-96 kr. Varianterne overlapper, så den reelle samlede volumen er lavere end summen, men klyngen er stadig sitets største lette købsord. "ny hjemmeside" (480/md, SD 32) står fortsat i title og H1. "webdesigner" (210/md, SD 13) er et godt sekundært ord. Forslaget siger "moderne kode" frem for Next.js og React, i tråd med reglen om ikke at nævne webstack-produkter.',
+		},
 	},
 	{
-		"name": "Grafisk Design",
-		"slug": "/services/grafisk-design",
-		"status": "missing",
-		"keywords": {
-			"primary": "",
-			"secondary": []
+		name: 'UI/UX Design',
+		slug: '/services/ui-ux-design',
+		status: 'missing',
+		segment: 'Ydelser',
+		keywords: {
+			primary: 'ui ux design',
+			secondary: ['ux designer', 'ui ux', 'ux bureau', 'brugeroplevelse'],
 		},
-		"nextStep": "Pos 3,1 men kun 29 visn/3 mdr (niche/brand). Skal bygges fra bunden.",
-		"completedTasks": [],
-		"pendingTasks": [
-			"Search Console-research (begrænset data, ny side)",
-			"Ubersuggest-research",
-			"Skriv strategi",
-			"Optimér copy",
-			"Deploy + test"
-		]
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Title er i dag kun "UI/UX Design | Horizen". Udvid title og meta med "UX designer", og ret stavefejlen "siste handoff". Kategorien har lav klikpris (4-21 kr.), så den giver mere synlighed end salg. Afventer godkendelse.',
+		completedTasks: ['Søgeord tjekket bredt i Ubersuggest og Search Console (27/11)'],
+		pendingTasks: [
+			'Godkend forslaget til title, meta og H1',
+			'Ret stavefejl: H2 "Fra første sketch til siste handoff" skal være "sidste"',
+			'Ret title, meta og H1 i src/data/services/ui-ux-design.ts',
+			'Link til designprincipperne fra siden (de rangerer allerede)',
+		],
+		plan: {
+			current: {
+				title: 'UI/UX Design | Horizen',
+				meta: 'Strategisk UX og håndværksbåret UI. Brugerflow, hierarki, typografi og mikrointeraktioner. Design der både virker og ser rigtigt ud.',
+				h1: 'UI/UX baseret på brugeradfærd og data. Ikke subjektive holdninger.',
+			},
+			proposed: {
+				title: 'UI/UX design og UX designer i Aarhus | Horizen',
+				meta: 'UI/UX design bygget på brugeradfærd og data. Vores UX designere laver brugerflow, prototyper og design til hjemmesider, apps og platforme.',
+				h1: 'UI/UX design baseret på brugeradfærd og data. Ikke subjektive holdninger.',
+				h2: ['"Fra første sketch til sidste handoff" (stavefejl rettet)'],
+			},
+			why: 'Ubersuggest: "ui ux design" 1.600/md (SD 26) og "ux designer" 590/md (SD 14). En del af søgningerne handler om job og uddannelse, men begge er realistiske at rangere på, og siden ligger allerede på pos. 3,6 på sine få visninger. "ux bureau" (50/md, SD 11) er den rene købssøgning. H1 ændres kun med ét ord ("design").',
+		},
 	},
 	{
-		"name": "WordPress",
-		"slug": "/services/wordpress",
-		"status": "missing",
-		"keywords": {
-			"primary": "",
-			"secondary": []
+		name: 'Branding',
+		slug: '/services/branding',
+		status: 'missing',
+		segment: 'Ydelser',
+		keywords: {
+			primary: 'visuel identitet',
+			secondary: ['branding', 'branding strategi', 'designmanual', 'branding bureau'],
 		},
-		"nextStep": "Pos 17,67 (6 visn/3 mdr). Skal bygges fra bunden.",
-		"completedTasks": [],
-		"pendingTasks": [
-			"Search Console-research (begrænset data, ny side)",
-			"Ubersuggest-research",
-			"Skriv strategi",
-			"Optimér copy",
-			"Deploy + test"
-		]
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'"visuel identitet" er sitets letteste kommercielle ord (SD 7) og præcis det, siden sælger. Det skal i title, H1 og første afsnit. Afventer godkendelse.',
+		completedTasks: ['Slug omdøbt fra "branding-logo" til "branding"', 'Søgeord tjekket bredt i Ubersuggest og Search Console (27/11)'],
+		pendingTasks: [
+			'Godkend forslaget til title, meta og H1',
+			'Ret title, meta og H1 i src/data/services/branding.ts',
+			'Nævn "designmanual" i leverancerne (i dag "brandguide")',
+			'Link fra Never Another-casen med ankerteksten "visuel identitet"',
+		],
+		plan: {
+			current: {
+				title: 'Branding | Horizen',
+				meta: 'Holdbar visuel identitet bygget på strategi og fundament. Logo, farver, typografi, tone of voice og brandguide. Design der holder.',
+				h1: 'Branding starter ikke med et logo. Det starter med hvem I er.',
+			},
+			proposed: {
+				title: 'Branding og visuel identitet i Aarhus | Horizen',
+				meta: 'En visuel identitet bygget på en branding strategi: logo, farver, typografi, tone of voice og en designmanual, I kan arbejde videre med.',
+				h1: 'En visuel identitet starter ikke med et logo. Den starter med, hvem I er.',
+			},
+			why: 'Ubersuggest: "visuel identitet" 210/md, SD 7, klikpris ca. 49 kr. "branding" 590/md (SD 24) er bredt, men realistisk som sekundært. "branding strategi" 140/md (SD 12) og "designmanual" 260/md (SD 22) er tæt på et køb. "branding bureau" (70/md, SD 9) bliver sekundært. H1 beholder sin pointe; kun ordet "branding" byttes ud med "en visuel identitet".',
+		},
 	},
 	{
-		"name": "Blog (oversigt)",
-		"slug": "/blog",
-		"status": "missing",
-		"keywords": {
-			"primary": "",
-			"secondary": []
+		name: 'Grafisk Design',
+		slug: '/services/grafisk-design',
+		status: 'missing',
+		segment: 'Ydelser',
+		keywords: {
+			primary: 'grafiker',
+			secondary: ['grafisk design', 'grafiker pris', 'freelance grafiker', 'grafisk bureau'],
 		},
-		"nextStep": "Pos 1,37 (35 visn/3 mdr, mest brand). Blog-oversigt, lavere prioritet end service-sider.",
-		"completedTasks": [],
-		"pendingTasks": [
-			"Vurder om der er volume nok til at SEO'e blog-oversigten",
-			"Eventuelt optimér meta + h1"
-		]
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Folk søger "grafiker" (880/md, SD 18), ikke "grafisk bureau" (90/md). Gør "grafiker" til hovedord og tilføj en kort sektion om pris ("grafiker pris", SD 7). Afventer godkendelse.',
+		completedTasks: ['Søgeord tjekket bredt i Ubersuggest og Search Console (27/11)'],
+		pendingTasks: [
+			'Godkend forslaget til title, meta og H2',
+			'Ret title og meta i src/data/services/grafisk-design.ts',
+			'Ny kort sektion: "Hvad koster en grafiker?"',
+		],
+		plan: {
+			current: {
+				title: 'Grafisk Design | Horizen',
+				meta: 'Plakater, kampagner, sociale medier, præsentationer og print. Grafisk design der bærer brandet videre uden at fortynde det.',
+				h1: 'Branding er strategien. Grafisk design er håndværket.',
+			},
+			proposed: {
+				title: 'Grafiker og grafisk design i Aarhus | Horizen',
+				meta: 'Brug for en grafiker? Vi laver plakater, kampagner, sociale medier, præsentationer og print, der bærer jeres brand videre uden at fortynde det.',
+				h1: 'Branding er strategien. Grafisk design er håndværket.',
+				h2: ['Ny sektion: "Hvad koster en grafiker?"'],
+			},
+			why: 'Ubersuggest: "grafiker" 880/md (SD 18), "grafiker pris" 70/md (SD 7), "freelance grafiker" 70/md (SD 14). "grafisk design" (1.600/md) og "grafisk designer" (1.300/md, SD 38) er mest job og uddannelse, så de bliver sekundære. H1 indeholder allerede "grafisk design" og beholdes.',
+		},
 	},
 	{
-		"name": "Kontakt",
-		"slug": "/kontakt",
-		"status": "done",
-		"keywords": {
-			"primary": "",
-			"secondary": []
+		name: 'WordPress',
+		slug: '/services/wordpress',
+		status: 'missing',
+		segment: 'Ydelser',
+		keywords: {
+			primary: 'wordpress hjælp',
+			secondary: ['hjælp til wordpress hjemmeside', 'wordpress vedligeholdelse', 'wordpress hjemmeside hjælp', 'wordpress support'],
 		},
-		"nextStep": "Pos 1,86 (88 visn/3 mdr) — stærk på brand-søgninger som forventet. Lav prioritet.",
-		"completedTasks": [],
-		"pendingTasks": []
-	}
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Gå efter driftklyngen med "wordpress hjælp" som hovedord (SD 8, klikpris 70-140 kr.). Siden ligger allerede på pos. 3,6 for "wordpress vedligeholdelse", som bliver i title. Afventer godkendelse.',
+		completedTasks: ['Søgeord tjekket bredt i Ubersuggest og Search Console (27/11)'],
+		pendingTasks: [
+			'Godkend forslaget til title, meta og H1',
+			'Ret title, meta og H1 i src/data/services/wordpress.ts',
+			'FAQ: "Hvad koster hjælp til WordPress?"',
+		],
+		plan: {
+			current: {
+				title: 'WordPress support & vedligehold | Horizen',
+				meta: 'Vi tager over hvor andre slap. Sikkerhed, opdateringer, backup, performance og småfejl. Din WordPress-side skal være klar når kunden kommer forbi.',
+				h1: 'WordPress driver over 40% af alle hjemmesider. De færreste får det fulde potentiale ud.',
+			},
+			proposed: {
+				title: 'WordPress hjælp og vedligeholdelse | Horizen',
+				meta: 'Hjælp til WordPress, når noget driller, og vedligeholdelse, så det ikke sker igen: opdateringer, sikkerhed, backup, hastighed og småfejl.',
+				h1: 'Hjælp til WordPress. De færreste får det fulde potentiale ud af platformen.',
+				h2: ['Ny FAQ: "Hvad koster hjælp til WordPress?"'],
+			},
+			why: 'Ubersuggest: "wordpress hjælp" 140/md (SD 8), "hjælp til wordpress hjemmeside" 110/md (SD 8), "wordpress hjemmeside hjælp" 140/md (SD 19) og "wordpress vedligeholdelse" 50/md (SD 9). Search Console: siden ligger på pos. 3,6 for "wordpress vedligeholdelse". Prisklyngen "wordpress hjemmeside pris" (op til 320/md, SD 6) er udeladt, fordi Horizen ikke bygger nye WordPress-sider. Den kan tages med, hvis det ændrer sig.',
+		},
+	},
+
+	/* ── Marketing ───────────────────────────────────────────── */
+	{
+		name: 'SEO (ny side)',
+		slug: '/marketing/seo',
+		status: 'missing',
+		isNew: true,
+		segment: 'Marketing',
+		keywords: {
+			primary: 'seo bureau',
+			secondary: ['seo optimering', 'seo priser', 'seo ekspert', 'seo konsulent', 'seo bureau aarhus'],
+		},
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Den nye side med størst værdi på hele sitet. SEO-klyngen er stor, let og dyr i Google Ads: "seo bureau" 590/md (SD 16), "seo priser" 480/md (SD 7), "seo optimering" 390/md (SD 8). Menupunktet findes allerede og giver 404. Byg den med cases som bevis og jeres SEO-pakker som priser. Afventer beslutning.',
+		completedTasks: ['Søgeord tjekket bredt i Ubersuggest og Search Console (27/11)'],
+		pendingTasks: [
+			'Beslut adresse: /marketing/seo (som menuen) eller /services/seo',
+			'Beslut om siden skal vise SEO-pakkerne med priser (de findes allerede i dashboardet)',
+			'Skriv indholdet med ydelsessidernes byggeklodser',
+			'Fjern "Under opbygning" i menuen, tilføj til sitemap',
+			'Link fra "Hvad er SEO?" og "5 SEO-fejl" til siden',
+		],
+		plan: {
+			current: { title: '(siden findes ikke)', h1: '(siden findes ikke)' },
+			proposed: {
+				title: 'SEO bureau i Aarhus: SEO optimering og priser | Horizen',
+				meta: 'SEO bureau i Aarhus. Vi bygger det tekniske fundament, skriver indhold efter rigtige søgedata og måler hver måned. Se priser på SEO optimering.',
+				h1: 'SEO bureau, der viser jer, hvad der virker.',
+				h2: ['Sådan arbejder vi med SEO optimering', 'Hvad koster SEO? Priser og pakker', 'Resultater fra vores kunder', 'Ofte stillede spørgsmål om SEO'],
+			},
+			why: 'Ubersuggest: "seo bureau" 590/md (SD 16, klikpris ca. 93 kr.), "seo ekspert" 720/md (SD 19), "seo priser" 480/md (SD 7), "seo pris" 390/md (SD 8), "seo optimering" 390/md (SD 8), "seo konsulent" 320/md (SD 16, klikpris ca. 258 kr.). Search Console: sitet får allerede 731 visninger på "digital marketing bureau aarhus" og 550 på "marketing bureau aarhus" uden en side, der svarer. "seo" alene (2.900/md, SD 32) er informationelt og ikke et mål for denne side.',
+		},
+	},
+	{
+		name: 'AI Search (GEO)',
+		slug: '/services/ai-search',
+		status: 'partial',
+		segment: 'Marketing',
+		keywords: {
+			primary: 'geo optimering',
+			secondary: ['geo seo', 'generative engine optimization', 'hvad er geo', 'ai seo'],
+		},
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Siden ligger i Sanity, så ændringen laves i Studio (/admin), ikke i koden. Danskerne søger på de engelske fagord: "GEO" skal forrest i title, og FAQ\'en skal svare på "Hvad er GEO?". Afventer godkendelse.',
+		completedTasks: ['Siden flyttet til Sanity', 'FAQ med FAQPage-schema', 'Søgeord tjekket bredt i Ubersuggest og Search Console (27/11)'],
+		pendingTasks: [
+			'Godkend forslaget til title, meta og FAQ',
+			'Ret title og meta i Studio (Horizen · live)',
+			'Nyt FAQ-spørgsmål: "Hvad er GEO?"',
+		],
+		plan: {
+			current: {
+				title: 'AI Search optimering: bliv fundet af ChatGPT og Google | Horizen',
+				meta: 'AI Search optimering og GEO. Vi gør din virksomhed synlig og citérbar i ChatGPT, Google AI Overviews og Perplexity, med de samme greb som solid SEO.',
+				h1: 'Et paradigmeskifte. Flere og flere spørger AI, og AI bliver mere og mere kildekritisk.',
+			},
+			proposed: {
+				title: 'GEO SEO og GEO optimering: bliv fundet i ChatGPT | Horizen',
+				meta: 'GEO optimering og AI Search: vi gør din virksomhed synlig og citérbar i ChatGPT, Google AI Overviews og Perplexity, med de samme greb som solid SEO.',
+				h1: 'Et paradigmeskifte. Flere og flere spørger AI, og AI bliver mere og mere kildekritisk.',
+				h2: ['Nyt FAQ-spørgsmål: "Hvad er GEO?"'],
+			},
+			why: 'Ubersuggest: "geo optimering" 110/md (SD 10), "geo seo" 210/md (SD 23), "generative engine optimization" 140/md (SD 31), "hvad er geo" 110/md (SD 11). "ai seo" (320/md) har SD 58 og er svært, og "ai synlighed" har ingen volumen. Search Console: siden har 187 visninger på pos. 14,4. Den nuværende title er 64 tegn og bliver kortet af; forslaget er 57.',
+		},
+	},
+
+	/* ── Om, kontakt og cases ────────────────────────────────── */
+	{
+		name: 'Om os',
+		slug: '/om-os',
+		status: 'missing',
+		segment: 'Øvrige',
+		keywords: {
+			primary: 'designbureau',
+			secondary: ['kreativt bureau aarhus', 'digitalt designbureau', 'designbureau aarhus'],
+		},
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Om os kan bære "designbureau" (210/md, SD 20) og "kreativt bureau aarhus", som i dag lander på forsiden. Så får forsiden lov at koncentrere sig om "digitalt bureau" og "webbureau". Afventer godkendelse.',
+		completedTasks: ['Title og meta med Aarhus og 8+ års erfaring'],
+		pendingTasks: ['Godkend forslaget til title og meta', 'Link til forsiden med ankerteksten "digitalt bureau i Aarhus"'],
+		plan: {
+			current: {
+				title: 'Om Horizen: holdet bag bureauet i Aarhus',
+				meta: 'Mød menneskene bag Horizen. Et digitalt design bureau i Aarhus med 8+ års erfaring i hjemmesider, branding og UI/UX.',
+				h1: 'Alle sælger hjemmesider. Vi bygger det, der sparer jer tid hver dag.',
+			},
+			proposed: {
+				title: 'Om Horizen: kreativt designbureau i Aarhus',
+				meta: 'Mød holdet bag Horizen, et kreativt designbureau i Aarhus med 8+ års erfaring i hjemmesider, branding, UI/UX og SEO.',
+				h1: 'Alle sælger hjemmesider. Vi bygger det, der sparer jer tid hver dag.',
+			},
+			why: 'Ubersuggest: "designbureau" 210/md (SD 20), "digitalt designbureau" 70/md (SD 11). Search Console: "kreativt bureau aarhus" 258 visninger (pos. 16,5) og "designbureau aarhus" 206 (pos. 15,8), begge fra forsiden. H1 beholdes.',
+		},
+	},
+	{
+		name: 'Kontakt',
+		slug: '/kontakt',
+		status: 'done',
+		segment: 'Øvrige',
+		keywords: { primary: 'horizen kontakt', secondary: [] },
+		keywordsVerified: '2026-11-27',
+		nextStep: 'Står stærkt på brand-søgninger (pos. 2,0, 121 visninger). Kun en lille title-rettelse.',
+		completedTasks: [],
+		pendingTasks: ['Godkend ny title og meta'],
+		plan: {
+			current: {
+				title: 'Kontakt | Horizen',
+				meta: 'Har du et projekt, en idé eller bare brug for en sparring? Skriv til os.',
+				h1: 'Lad os tage en snak.',
+			},
+			proposed: {
+				title: 'Kontakt Horizen: digitalt bureau i Aarhus',
+				meta: 'Har du et projekt, en idé eller brug for sparring? Skriv eller ring til Horizen, et digitalt bureau og webbureau i Aarhus.',
+				h1: 'Lad os tage en snak.',
+			},
+			why: 'Brand-søgninger. Title og meta skal bekræfte, at man er det rigtige sted, og at man kan booke et møde.',
+		},
+	},
+	{
+		name: 'Cases (oversigt)',
+		slug: '/cases',
+		status: 'missing',
+		segment: 'Øvrige',
+		keywords: { primary: 'horizen cases', secondary: [] },
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Ingen målbar søgevolumen på "cases". Værdien er som bevis og som interne links: hver ydelsesside bør linke til 1-2 relevante cases.',
+		completedTasks: ['Ny oversigt med 8 cases (26/11)'],
+		pendingTasks: ['Godkend ny title', 'Link fra ydelsessiderne til relevante cases (fx SEO-siden til Miljøkontoret, ACP og Hos Dam)'],
+		plan: {
+			current: {
+				title: 'Case studies | Horizen',
+				meta: 'Udvalgte projekter fra Horizen. Webdesign, branding og udvikling, og hvad det har gjort for vores kunder.',
+				h1: 'Det vi har bygget, og hvad det har gjort for kunderne',
+			},
+			proposed: {
+				title: 'Cases: hjemmesider, branding og SEO | Horizen',
+				meta: 'Udvalgte projekter fra Horizen: hjemmesider, branding, UI/UX og SEO, og hvad det har gjort for vores kunder i tal.',
+				h1: 'Det vi har bygget, og hvad det har gjort for kunderne',
+			},
+			why: '"Case studies" er engelsk og søges ikke på dansk. Siden rangerer på brand, så opgaven er at sende autoritet videre til ydelsessiderne via links.',
+		},
+	},
+	{
+		name: 'Case-sider (10 stk.)',
+		slug: '/cases/*',
+		status: 'done',
+		segment: 'Øvrige',
+		keywords: { primary: '', secondary: [] },
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Ingen ændring af overskrifter: H1 er kundens navn, og det er rigtigt. Meta bør nævne branche og by, fx "rengøringsfirma i Horsens", så casen også hjælper lokale søgninger.',
+		completedTasks: ['Title med kundenavn og ydelse på alle 10 cases', 'Meta med resultat i tal på de fleste'],
+		pendingTasks: [
+			'Gennemgå meta på BettrPlans, Never Another og Tandsundhed Uden Grænser (mangler by eller resultat)',
+			'Link fra hver case til den ydelsesside, den viser (fx ACP til SEO-siden)',
+		],
+	},
+
+	/* ── Blog ────────────────────────────────────────────────── */
+	{
+		name: 'Blog (oversigt)',
+		slug: '/blog',
+		status: 'missing',
+		segment: 'Blog',
+		keywords: { primary: 'blog om seo og webdesign', secondary: [] },
+		keywordsVerified: '2026-11-27',
+		nextStep: 'Lav prioritet. H1 er kun "Blog"; giv den emnerne med. Nye artikler, der kan bringe trafik, står under "Sider der skal bygges".',
+		completedTasks: [],
+		pendingTasks: ['Godkend ny title og H1'],
+		plan: {
+			current: {
+				title: 'Blog | Horizen',
+				meta: 'Indsigt, tips og artikler om webdesign, SEO, branding og digital strategi fra teamet bag Horizen.',
+				h1: 'Blog',
+			},
+			proposed: {
+				title: 'Blog om SEO, webdesign og UX | Horizen',
+				meta: 'Artikler om SEO, webdesign, UX og branding fra teamet bag Horizen i Aarhus. Konkrete råd, du kan bruge på din egen hjemmeside.',
+				h1: 'Blog om SEO, webdesign og UX',
+			},
+			why: 'Oversigten rangerer kun på brand (38 visninger, pos. 2,2). En beskrivende H1 hjælper Google med at forstå, hvad artiklerne handler om.',
+		},
+	},
+	{
+		name: 'Hvad er SEO?',
+		slug: '/blog/hvad-er-seo',
+		status: 'missing',
+		segment: 'Blog',
+		keywords: {
+			primary: 'hvad er seo',
+			secondary: ['hvad er seo optimering', 'seo optimering for begyndere', 'søgeordsanalyse'],
+		},
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Sitets mest viste artikel (356 visninger), men på side 2 (pos. 14,4). Kortere title med "SEO optimering", et afsnit der svarer direkte på "hvad er SEO optimering", og et link til SEO-siden, når den findes.',
+		completedTasks: ['FAQ-sektion', 'Begyndervenlig struktur med H2 pr. spørgsmål'],
+		pendingTasks: ['Godkend ny title, meta og H2', 'Afsnit om søgeordsanalyse (170/md, SD 14)', 'Link til SEO-siden, når den er bygget'],
+		plan: {
+			current: {
+				title: 'Hvad er SEO? Byg fundamentet i den rigtige rækkefølge | Horizen',
+				meta: 'Hvad er SEO, og i hvilken rækkefølge bygger man det? En begyndervenlig guide til fundament, on-page, indhold og links, og hvornår du kan forvente resultater.',
+				h1: 'Hvad er SEO? Sådan bygger du fundamentet i den rigtige rækkefølge',
+			},
+			proposed: {
+				title: 'Hvad er SEO? En guide til SEO optimering | Horizen',
+				meta: 'Hvad er SEO optimering, og i hvilken rækkefølge bygger man det? En guide for begyndere til fundament, indhold og links, og hvornår du ser resultater.',
+				h1: 'Hvad er SEO? Sådan bygger du fundamentet i den rigtige rækkefølge',
+				h2: ['"Hvad er SEO optimering?" (i stedet for "Hvad er SEO?", som gentager H1)', 'Ny H2: "Sådan laver du en søgeordsanalyse"'],
+			},
+			why: 'Ubersuggest: "hvad er seo" 480/md (SD 33), "hvad er seo optimering" 90/md (SD 11), "seo optimering for begyndere" 70/md (SD 13), "søgeordsanalyse" 170/md (SD 14). Den nuværende title (63 tegn) og meta (157 tegn) bliver kortet af i Google.',
+		},
+	},
+	{
+		name: '5 SEO-fejl',
+		slug: '/blog/seo-fejl-2026',
+		status: 'missing',
+		segment: 'Blog',
+		keywords: { primary: 'søgemaskineoptimering tips', secondary: ['seo fejl', 'seo tips', 'lokal seo'] },
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Vinkl artiklen mod "søgemaskineoptimering tips" (880/md, SD 11), som er et af de største lette ord i researchen. Bevar "seo fejl", hvor siden allerede er på side 1 (pos. 6,4). Årstallet i title bliver forældet om en måned.',
+		completedTasks: [],
+		pendingTasks: [
+			'Godkend ny vinkel, title og meta',
+			'Udvid afsnittet om lokal SEO (170/md, SD 11)',
+			'Beslut: fjern årstal fra title, eller opdatér det hvert år',
+			'Link til SEO-siden, når den er bygget',
+		],
+		plan: {
+			current: {
+				title: '5 SEO-fejl der koster dig kunder i 2026 | Horizen',
+				meta: 'De fleste virksomheder begår stadig grundlæggende SEO-fejl. Her er de fem mest kritiske, og hvordan du fikser dem.',
+				h1: '5 SEO-fejl der koster dig kunder i 2026',
+			},
+			proposed: {
+				title: '5 SEO-fejl og tips til søgemaskineoptimering | Horizen',
+				meta: 'Tips til søgemaskineoptimering: de fem SEO-fejl, vi oftest ser på danske hjemmesider, og hvordan du retter dem, så kunderne kan finde dig.',
+				h1: '5 SEO-fejl der koster dig kunder, og sådan retter du dem',
+			},
+			why: 'Ubersuggest: "søgemaskineoptimering tips" 880/md, SD 11, mens "seo tips" (480/md) har SD 69. Search Console: "seo fejl" 120 visninger på pos. 6,4, men CTR er kun 0,6 %. Adressen /seo-fejl-2026 beholdes; en ny adresse ville koste den placering, siden har.',
+		},
+	},
+	{
+		name: 'AI webdesign',
+		slug: '/blog/ai-webdesign',
+		status: 'missing',
+		segment: 'Blog',
+		keywords: { primary: 'ai webdesign', secondary: [] },
+		keywordsVerified: '2026-11-27',
+		nextStep: 'Lav prioritet. Lille søgeord (30/md), men siden ligger på pos. 8,6. Søgeordet forrest i title.',
+		completedTasks: [],
+		pendingTasks: ['Godkend ny title og meta'],
+		plan: {
+			current: {
+				title: 'Sådan bruger vi AI til at levere bedre webdesign | Horizen',
+				meta: 'Vi dykker ned i hvordan kunstig intelligens ændrer vores designproces, og hvad det betyder for dig som kunde.',
+				h1: 'Sådan bruger vi AI til at levere bedre webdesign',
+			},
+			proposed: {
+				title: 'AI webdesign: sådan bruger vi AI i designprocessen | Horizen',
+				meta: 'Sådan bruger vi AI i webdesign: research, prototyper og kode går hurtigere, mens mennesker træffer de kreative beslutninger.',
+				h1: 'Sådan bruger vi AI til at levere bedre webdesign',
+			},
+			why: 'Ubersuggest: "ai webdesign" 30/md, SD 30. Search Console: 79 visninger på pos. 8,6.',
+		},
+	},
+	{
+		name: 'Figma til kode',
+		slug: '/blog/figma-til-kode',
+		status: 'done',
+		segment: 'Blog',
+		keywords: { primary: 'figma til kode', secondary: [] },
+		keywordsVerified: '2026-11-27',
+		nextStep: 'Ingen målbar søgevolumen (18 visninger, pos. 26). Lad den være; den fortæller om processen og er ikke en søgeside.',
+		completedTasks: [],
+		pendingTasks: [],
+	},
+
+	/* ── Ressourcer ──────────────────────────────────────────── */
+	{
+		name: 'Designprincipper (oversigt)',
+		slug: '/ressourcer/designprincipper',
+		status: 'missing',
+		segment: 'Ressourcer',
+		keywords: {
+			primary: 'designprincipper',
+			secondary: ['gestaltlove', 'normans designprincipper', 'ux principper'],
+		},
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Oversigten ligger på pos. 31,8 for "designprincipper" (140/md, SD 11). Den største gevinst her er en samleside om gestaltlovene (ca. 2.150/md samlet, se "Sider der skal bygges"), som oversigten linker til.',
+		completedTasks: ['30 principper med egne sider', 'Krediteret Jon Yablonskis Laws of UX'],
+		pendingTasks: ['Godkend ny title og H1', 'Byg samleside om gestaltlove'],
+		plan: {
+			current: {
+				title: 'Designprincipper | Horizen',
+				meta: 'Bibliotek over de UX- og designprincipper vi arbejder ud fra hos Horizen. Forskningsbaserede principper omsat til praksis, krediteret Jon Yablonskis Laws of UX.',
+				h1: 'Designprincipper',
+			},
+			proposed: {
+				title: 'Designprincipper: 30 UX-love forklaret på dansk | Horizen',
+				meta: '30 designprincipper og UX-love forklaret på dansk, og hvordan du bruger dem i design: gestaltlovene, Hicks lov, Fitts lov og mange flere.',
+				h1: 'Designprincipper og UX-love',
+			},
+			why: 'Ubersuggest: "designprincipper" 140/md (SD 11), "normans designprincipper" 70/md (SD 18). Gestalt-ordene ("gestaltlove" 1.600/md, SD 14, "gestalt betydning" 170/md, SD 9) giver mere end de 12 målbare principsider tilsammen.',
+		},
+	},
+	{
+		name: 'Designprincipper (enkeltsider)',
+		slug: '/ressourcer/designprincipper/*',
+		status: 'missing',
+		segment: 'Ressourcer',
+		keywords: {
+			primary: 'arbejdshukommelse',
+			secondary: ['flow teori', 'kognitive bias', 'ockhams ragekniv', "occam's razor", 'paretoprincippet'],
+		},
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'Kun 12 af de 30 sider har målbar dansk volumen. Brug det navn, folk søger på, forrest i title og H1: dansk for psykologibegreberne, engelsk i parentes, hvor det engelske er størst. De 18 sider uden volumen får lov at være, som de er.',
+		completedTasks: [],
+		pendingTasks: [
+			'Arbejdshukommelse: "arbejdshukommelse" 320/md, SD 12 (dansk navn er allerede rigtigt, tjek title)',
+			'Flow: "flow teori" 390/md, SD 23, title "Flow teori i design"',
+			'Kognitive bias: "kognitive bias" 210/md, SD 15',
+			'Occams ragekniv: "ockhams ragekniv" 170/md (SD 24) og "occam\'s razor" 1.000/md (SD 48), begge i title',
+			'Pareto: "paretoprincippet" 70/md (SD 9) og "pareto principle" 260/md (SD 53)',
+			'Parkinsons lov: "parkinson\'s law" 210/md (SD 57)',
+			'Zeigarnik: "zeigarnik effect" 140/md (SD 51)',
+			'Kognitiv belastning: "cognitive load" 110/md (SD 42)',
+			'Mentale modeller: "mental models" 90/md (SD 18)',
+			'Hicks lov: "hick\'s law" 70/md (SD 16)',
+			'Selektiv opmærksomhed: 70/md (SD 18)',
+		],
+		plan: {
+			current: {
+				title: "Occam's Razor | Designprincipper | Horizen",
+				meta: 'Blandt løsninger der virker, er den enkleste oftest den bedste. Skær fra, indtil det stadig virker.',
+				h1: "Occam's Razor",
+			},
+			proposed: {
+				title: "Ockhams ragekniv (Occam's Razor) i design | Horizen",
+				meta: 'Ockhams ragekniv i design: blandt løsninger, der virker, er den enkleste oftest den bedste. Sådan bruger du princippet på en hjemmeside.',
+				h1: "Ockhams ragekniv (Occam's Razor)",
+			},
+			why: 'Eksemplet er den mest viste principside: 260 visninger på pos. 6,7 og 0 klik. Folk søger "ockhams ragekniv" (Search Console 107 visninger, Ubersuggest 170/md) og "occam\'s razor" (1.000/md). Med begge navne i title og H1 rammer siden begge. Samme mønster bruges på de øvrige sider i listen.',
+		},
+	},
+
+	/* ── Øvrige ──────────────────────────────────────────────── */
+	{
+		name: 'Godt formål',
+		slug: '/godt-formaal',
+		status: 'missing',
+		segment: 'Øvrige',
+		keywords: { primary: 'hjemmeside til forening', secondary: ['hjemmeside forening', 'gratis hjemmeside til forening'] },
+		keywordsVerified: '2026-11-27',
+		nextStep:
+			'"hjemmeside til forening" (140/md, SD 8) og "hjemmeside forening" (210/md, SD 11) er lette, og siden ligger allerede på pos. 2,4. Afklar først, om I vil have flere ansøgninger.',
+		completedTasks: [],
+		pendingTasks: ['Beslut om siden skal trække flere ansøgninger', 'Godkend ny title, meta og H1'],
+		plan: {
+			current: {
+				title: 'Godt formål | Horizen',
+				meta: 'Driver I en forening eller NGO med et godt formål? Søg om en gratis hjemmeside. Vi vurderer hver ansøgning personligt.',
+				h1: 'Ansøg om en gratis hjemmeside.',
+			},
+			proposed: {
+				title: "Gratis hjemmeside til foreninger og NGO'er | Horizen",
+				meta: 'Driver I en forening eller NGO med et godt formål? Søg om en gratis hjemmeside fra Horizen. Vi vurderer hver ansøgning personligt.',
+				h1: 'Ansøg om en gratis hjemmeside til jeres forening.',
+			},
+			why: 'Ubersuggest: "hjemmeside til forening" 140/md (SD 8), "hjemmeside forening" 210/md (SD 11). Search Console: 69 visninger på pos. 2,4. Title er i dag "Godt formål", som ingen søger på.',
+		},
+	},
 ]
 
 /**
@@ -1320,10 +1881,45 @@ export const buildPages: BuildPage[] = [
 	},
 	{
 		"name": "SEO",
-		"priority": 3,
-		"impact": "low",
-		"competition": "high",
-		"note": ""
+		"priority": 1,
+		"impact": "high",
+		"competition": "medium",
+		"note": "Opgraderet 27/11 efter søgeordstjek: \"seo bureau\" 590/md (SD 16), \"seo ekspert\" 720/md (SD 19), \"seo priser\" 480/md (SD 7), \"seo optimering\" 390/md (SD 8), \"seo konsulent\" 320/md (klikpris ca. 258 kr.). Menupunktet /marketing/seo findes allerede og giver 404. Se planen under Sider & søgeord."
+	},
+	{
+		"name": "Gestaltlove (samleside under designprincipper)",
+		"impact": "high",
+		"competition": "low",
+		"priority": 1,
+		"note": "\"gestaltlove\" har 1.600 søgninger om måneden og SD 14, og gestalt-ordene giver ca. 2.150/md samlet, mere end de 12 målbare principsider tilsammen. Sitet har allerede siderne om nærhed, lighed, prægnans, fælles område og ensartet forbindelse; en samleside binder dem sammen og linker til dem."
+	},
+	{
+		"name": "SEO-tekster (ydelse, sektion eller egen side)",
+		"priority": 2,
+		"impact": "high",
+		"competition": "low",
+		"note": "\"seo tekster\" 480/md og SD 8. Kan starte som en sektion på SEO-siden og blive en egen side, hvis den trækker."
+	},
+	{
+		"name": "Blog: Hvad er branding? (og visuel identitet)",
+		"priority": 2,
+		"impact": "medium",
+		"competition": "low",
+		"note": "\"hvad er branding\" 210/md (SD 12). Linker til Branding-siden med \"visuel identitet\"."
+	},
+	{
+		"name": "Blog: Lokal SEO",
+		"priority": 2,
+		"impact": "medium",
+		"competition": "low",
+		"note": "\"lokal seo\" 170/md (SD 11). Kan bruge ACP og Hos Dam som eksempler og linke til SEO-siden."
+	},
+	{
+		"name": "Blog: Designmanual (hvad den indeholder, med eksempler)",
+		"priority": 2,
+		"impact": "medium",
+		"competition": "medium",
+		"note": "\"designmanual\" 260/md (SD 22), klikpris ca. 37 kr., tæt på et køb. Linker til Branding-siden."
 	},
 	{
 		"name": "Social media",
@@ -1503,6 +2099,13 @@ export type SeoSnapshot = {
  * Udfyld pr. kunde; null = ingen markering.
  */
 export const siteLaunchDate: string | null = '2026-05-08'
+
+/**
+ * Søgninger på firmanavnet (regex, fx /firmanavn|firma navn/i). Holdes ude af
+ * "Søgeord i bevægelse", så listen viser de søgninger, SEO-arbejdet skal flytte.
+ * Udfyld pr. kunde ud fra kundens søgninger i Search Console; null = ingen filtrering.
+ */
+export const brandQueryPattern: RegExp | null = /horizen|horisen/i
 
 /**
  * Sidste dag, tallene fra Google Analytics må bruges på fanen Performance →
