@@ -193,6 +193,101 @@ function KeywordPill({
 	)
 }
 
+/* ─── On-page-plan: Nu / Forslag ────────────────────────────── */
+
+/** Tegnlængde med farve: grøn inden for Googles visning, gul når den kan blive kortet af. */
+function Length({ text, max }: { text: string; max: number }) {
+	const over = text.length > max
+	return (
+		<span
+			className="ml-2 font-mono text-[11px]"
+			style={{ color: over ? STATUS_META.partial.text : withAlpha(ink, 0.4) }}
+			title={over ? `Over ca. ${max} tegn, Google kan korte den af` : undefined}
+		>
+			{text.length} tegn
+		</span>
+	)
+}
+
+function PlanRow({
+	label,
+	now,
+	next,
+	max,
+}: {
+	label: string
+	now?: string
+	next: string
+	max?: number
+}) {
+	const changed = now === undefined || now.trim() !== next.trim()
+	return (
+		<div className="border-foreground/[0.06] grid gap-2 border-t py-4 first:border-t-0 md:grid-cols-[7rem_1fr_1fr] md:gap-6">
+			<span className="text-foreground/50 text-xs font-medium tracking-[0.15em] uppercase md:pt-0.5">
+				{label}
+			</span>
+			<div>
+				<span className="text-foreground/40 text-[11px] md:hidden">Nu: </span>
+				<span className="text-foreground/60 text-sm leading-relaxed">
+					{now ?? '(ingen)'}
+				</span>
+			</div>
+			<div>
+				<span className="text-foreground/40 text-[11px] md:hidden">Forslag: </span>
+				<span
+					className={`text-sm leading-relaxed ${changed ? 'text-foreground font-medium' : 'text-foreground/60'}`}
+				>
+					{changed ? next : 'Uændret'}
+				</span>
+				{changed && max && <Length text={next} max={max} />}
+			</div>
+		</div>
+	)
+}
+
+function PagePlanView({ plan }: { plan: NonNullable<PageDetail['plan']> }) {
+	return (
+		<div className="border-foreground/[0.08] rounded-2xl border bg-white p-5">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<Label>Forslag til title, meta og overskrifter</Label>
+				{plan.approved ? (
+					<Tag>Godkendt {plan.approved.split('-').reverse().join('/')}</Tag>
+				) : (
+					<Tag warn title="Intet er ændret på sitet endnu">
+						Afventer godkendelse
+					</Tag>
+				)}
+			</div>
+			<p className="text-foreground/70 mt-3 text-sm leading-relaxed">{plan.why}</p>
+
+			<div className="mt-4 hidden gap-6 md:grid md:grid-cols-[7rem_1fr_1fr]">
+				<span />
+				<span className="text-foreground/40 text-[11px] tracking-[0.15em] uppercase">Nu</span>
+				<span className="text-foreground/40 text-[11px] tracking-[0.15em] uppercase">Forslag</span>
+			</div>
+			<div className="mt-1">
+				<PlanRow label="Title" now={plan.current.title} next={plan.proposed.title} max={60} />
+				<PlanRow label="Meta" now={plan.current.meta} next={plan.proposed.meta} max={155} />
+				<PlanRow label="H1" now={plan.current.h1} next={plan.proposed.h1} />
+				{plan.proposed.h2 && plan.proposed.h2.length > 0 && (
+					<div className="border-foreground/[0.06] grid gap-2 border-t py-4 md:grid-cols-[7rem_1fr] md:gap-6">
+						<span className="text-foreground/50 text-xs font-medium tracking-[0.15em] uppercase md:pt-0.5">
+							H2
+						</span>
+						<ul className="space-y-1.5">
+							{plan.proposed.h2.map((h) => (
+								<li key={h} className="text-foreground text-sm leading-relaxed">
+									{h}
+								</li>
+							))}
+						</ul>
+					</div>
+				)}
+			</div>
+		</div>
+	)
+}
+
 /* ─── Detalje-visning ───────────────────────────────────────── */
 
 function PageDetailView({ page, movement }: { page: PageDetail; movement?: KeywordMovement | null }) {
@@ -252,6 +347,8 @@ function PageDetailView({ page, movement }: { page: PageDetail; movement?: Keywo
 					)}
 				</div>
 			</div>
+
+			{page.plan && <PagePlanView plan={page.plan} />}
 
 			<div className="grid gap-6 md:grid-cols-2">
 				{page.completedTasks.length > 0 && (
