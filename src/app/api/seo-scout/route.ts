@@ -23,6 +23,15 @@ export const runtime = 'nodejs'
  * - { action: 'work', key, status: 'ny' | 'laest' | 'loest' }  Status på et punkt i
  *   arbejdslisten (Andreas 27/11-2026). "laest" = Claude må løse det; "loest"
  *   sætter Andreas selv. key er "a:<handling>", "s:<trin>" eller "c:<overført>".
+ * - { action: 'decide', key, decision: 'godkendt' | 'afvist' | 'ret' | 'afventer', comment? }
+ *   Andreas' svar på en af holdets handlinger (Andreas 4/12-2026: forbered,
+ *   godkend, udgiv). Holdet har gjort arbejdet på forhånd; intet er live, før
+ *   han godkender. Godkend på en Sanity-handling udgiver ændringerne (kun hvis
+ *   feltet stadig har den værdi, holdet så, og siden ingen kladde har) og
+ *   skriver logposten i aktivitetsloggen med det samme. Godkend på en kode-
+ *   handling betyder "Claude må løse den" (work: laest); logposten skrives, når
+ *   den er løst. Ret kræver en kommentar og går tilbage til holdet. Estimatet
+ *   er kun til Andreas og kommer aldrig på logposten.
  * - { action: 'insight', insight }  (ubrugt) Andreas' indsigt i en kundebesked.
  * - { action: 'message', ready: boolean }  Kladden er klar til fanen Beskeder.
  *
@@ -100,6 +109,9 @@ export async function POST(request: NextRequest) {
 			}
 			await writeClient.patch(_id).set(set).commit()
 			return NextResponse.json({ ok: true, posted: keys.length, date: today })
+		} else if (body.action === 'decide') {
+			const res = await decideAction(_id, body, by, now)
+			if (res) return res
 		} else if (body.action === 'work') {
 			const key = typeof body.key === 'string' ? body.key : ''
 			const status = body.status
@@ -130,4 +142,121 @@ export async function POST(request: NextRequest) {
 		return NextResponse.json({ error: 'Kunne ikke gemme' }, { status: 500 })
 	}
 	return NextResponse.json({ ok: true })
+}
+
+type ScoutChange = { _key?: string; docId?: string; field?: string; from?: string; to?: string; label?: string }
+type ScoutAction = {
+	_key: string
+	title?: string
+	where?: 'sanity' | 'kode' | 'andreas'
+	changes?: ScoutChange[]
+	logTitle?: string
+	logText?: string
+	decision?: string
+	appliedAt?: string
+}
+const DOC_ID = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/
+const FIELD = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){0,3}$/
+const DECISIONS = ['godkendt', 'afvist', 'ret', 'afventer'] as const
+
+/** Værdien på en simpel sti som "metadata.title" (ingen arrays). */
+function valueAt(doc: unknown, field: string): unknown {
+	return field.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), doc)
+}
+const same = (a: unknown, b: unknown) => String(a ?? '').trim() === String(b ?? '').trim()
+
+/** Andreas' svar på én handling. Returnerer et svar ved fejl, ellers null (= ok). */
+async function decideAction(_id: string, body: Record<string, unknown>, by: string, now: string) {
+	const key = typeof body.key === 'string' ? body.key : ''
+	const decision = body.decision as (typeof DECISIONS)[number]
+	const comment = typeof body.comment === 'string' ? body.comment.trim().slice(0, MAX_TEXT) : ''
+	if (!KEY.test(key) || !DECISIONS.includes(decision)) {
+		return NextResponse.json({ error: 'Ukendt handling eller beslutning' }, { status: 400 })
+	}
+	if (decision === 'ret' && !comment) {
+		return NextResponse.json({ error: 'Skriv, hvad holdet skal rette' }, { status: 400 })
+	}
+	const doc = await writeClient.fetch<{ actions?: ScoutAction[] } | null>(`*[_id == $id][0]{ actions }`, { id: _id })
+	const action = (doc?.actions ?? []).find((a) => a._key === key)
+	if (!action) return NextResponse.json({ error: 'Handlingen findes ikke i rapporten' }, { status: 404 })
+	if (action.appliedAt) {
+		return NextResponse.json({ error: 'Den er allerede udgivet. Ret den i Studio, hvis den skal ændres.' }, { status: 409 })
+	}
+
+	const base = `actions[_key=="${key}"]`
+	const tx = writeClient.transaction()
+	const report = writeClient
+		.patch(_id)
+		.set({
+			[`${base}.decision`]: decision,
+			[`${base}.comment`]: comment || null,
+			[`${base}.decidedAt`]: decision === 'afventer' ? null : now,
+			[`${base}.decidedBy`]: decision === 'afventer' ? null : by,
+		})
+		.setIfMissing({ work: [] })
+		.unset([`work[_key=="a:${key}"]`])
+
+	let logPatch: ReturnType<typeof writeClient.patch> | null = null
+	const changes = (action.changes ?? []).filter((c) => c.docId && c.field)
+	const publishNow = decision === 'godkendt' && action.where === 'sanity' && changes.length > 0
+
+	if (publishNow) {
+		// Tjek hver ændring, før noget udgives: samme værdi som holdet så, og ingen kladde.
+		for (const c of changes) {
+			if (!DOC_ID.test(c.docId!) || c.docId!.startsWith('drafts.') || c.docId!.startsWith('versions.') || c.docId!.startsWith('seo') || !FIELD.test(c.field!)) {
+				return NextResponse.json({ error: `Ugyldig ændring (${c.label || c.field})` }, { status: 400 })
+			}
+		}
+		const ids = [...new Set(changes.map((c) => c.docId!))]
+		const docs = await writeClient.fetch<Record<string, unknown>[]>(`*[_id in $ids]`, { ids })
+		const drafts = await writeClient.fetch<string[]>(`*[_id in $ids]._id`, { ids: ids.map((i) => `drafts.${i}`) })
+		if (drafts.length) {
+			return NextResponse.json(
+				{ error: 'Siden har en kladde i Studio. Udgiv eller kassér den først, så holdets ændring ikke overskrives.' },
+				{ status: 409 },
+			)
+		}
+		const sets = new Map<string, Record<string, unknown>>()
+		for (const c of changes) {
+			const d = docs.find((x) => x._id === c.docId)
+			if (!d) return NextResponse.json({ error: `Dokumentet ${c.docId} findes ikke` }, { status: 404 })
+			if (!same(valueAt(d, c.field!), c.from)) {
+				return NextResponse.json(
+					{ error: `${c.label || c.field} er ændret, siden holdet så den. Tjek siden, og bed holdet om at rette forslaget.` },
+					{ status: 409 },
+				)
+			}
+			sets.set(c.docId!, { ...(sets.get(c.docId!) ?? {}), [c.field!]: c.to ?? '' })
+		}
+		for (const [id, set] of sets) tx.patch(writeClient.patch(id).set(set))
+		report.set({ [`${base}.appliedAt`]: now })
+		report.append('work', [{ _key: `a:${key}`, _type: 'scoutWork', status: 'loest', at: now, by }])
+		if (action.logTitle && action.logText) {
+			const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(new Date())
+			// Egen patch: en patch kan kun have én append, og work-posten ovenfor skal også med.
+			logPatch = writeClient.patch(_id).setIfMissing({ logDrafts: [] }).append('logDrafts', [
+				{
+					_key: `act-${key}`.slice(0, 64),
+					_type: 'scoutLogDraft',
+					date: today,
+					title: action.logTitle,
+					description: action.logText,
+					kind: 'seo',
+					status: 'tilfoejet',
+					decidedAt: now,
+					decidedBy: by,
+					postedAt: now,
+				},
+			])
+		}
+	} else if (decision === 'godkendt') {
+		// Kode eller noget, kun Andreas kan: Claude må løse den sammen med ham.
+		report.append('work', [{ _key: `a:${key}`, _type: 'scoutWork', status: 'laest', at: now, by }])
+	} else if (decision === 'afvist') {
+		report.append('work', [{ _key: `a:${key}`, _type: 'scoutWork', status: 'loest', at: now, by }])
+	}
+	tx.patch(report)
+	if (logPatch) tx.patch(logPatch)
+	await tx.commit()
+	return null
 }

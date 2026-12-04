@@ -25,6 +25,28 @@ export type ScoutLogDraft = {
 	/** godkendt = enig, men ikke i loggen endnu; tilfoejet = sendt til loggen samlet. */
 	status?: 'afventer' | 'godkendt' | 'tilfoejet' | 'afvist'
 }
+/** En ændring i Sanity, som holdet har forberedt (Andreas 4/12-2026). */
+export type ScoutChange = { _key: string; docId: string; path?: string; field: string; label?: string; from?: string; to?: string }
+export type ActionDecision = 'afventer' | 'godkendt' | 'afvist' | 'ret'
+/**
+ * En af holdets handlinger. Forbered, godkend, udgiv (Andreas 4/12-2026): holdet
+ * har gjort arbejdet på forhånd, men intet er live eller i aktivitetsloggen, før
+ * Andreas trykker Godkend. Estimatet er kun til ham, aldrig på logposten.
+ */
+export type ScoutAction = {
+	_key: string
+	title: string
+	why?: string
+	inRelease?: boolean
+	estimate?: number
+	where?: 'sanity' | 'kode' | 'andreas'
+	changes?: ScoutChange[]
+	logTitle?: string
+	logText?: string
+	decision?: ActionDecision
+	comment?: string
+	appliedAt?: string
+}
 /** Status på et punkt i Andreas' arbejdsliste (Andreas 27/11-2026). */
 export type WorkStatus = 'ny' | 'laest' | 'loest'
 export type ScoutReportData = {
@@ -33,7 +55,7 @@ export type ScoutReportData = {
 	createdAt?: string
 	summary?: string
 	steps?: ScoutStep[]
-	actions?: { _key: string; title: string; why?: string; inRelease?: boolean }[]
+	actions?: ScoutAction[]
 	/** Punkter fra tidligere måneder, der ikke blev løst. Står øverst. */
 	carriedOver?: { _key: string; title: string; why?: string; fromMonth?: string }[]
 	/** Andreas' status pr. punkt: _key er "a:<handling>", "s:<trin>" eller "c:<overført>". */
@@ -69,7 +91,10 @@ async function post(body: Record<string, unknown>) {
 	}
 }
 
-type WorkItem = { key: string; kind: string; title: string; text?: string; tag?: string }
+type WorkItem = { key: string; kind: string; title: string; text?: string; tag?: string; action?: ScoutAction }
+
+/** "1,5 t" */
+const hoursLabel = (h: number) => `${h.toLocaleString('da-DK', { maximumFractionDigits: 1 })} t`
 
 /**
  * SEO-spejderens månedsrapport (Andreas 27/11-2026), kun under Kun Horizen →
@@ -87,6 +112,7 @@ export default function ScoutReport({
 	dataMonthLabel,
 	stepTitles,
 	clientName,
+	retainerHours = 0,
 }: {
 	report: ScoutReportData
 	monthLabel: string
@@ -95,9 +121,13 @@ export default function ScoutReport({
 	stepTitles: Record<string, string>
 	/** Kundens navn (brand.client), bruges i beskeden til Claude. */
 	clientName: string
+	/** Månedens timeramme (retainerFor); 0 = ingen timeaftale. */
+	retainerHours?: number
 }) {
 	const [logs, setLogs] = useState<ScoutLogDraft[]>(report.logDrafts ?? [])
-	const work: Record<string, WorkStatus> = Object.fromEntries((report.work ?? []).map((w) => [w._key, w.status]))
+	const [actions, setActions] = useState<ScoutAction[]>(report.actions ?? [])
+	const [workState, setWorkState] = useState(report.work ?? [])
+	const work: Record<string, WorkStatus> = Object.fromEntries(workState.map((w) => [w._key, w.status]))
 	const [copied, setCopied] = useState<string | null>(null)
 	const [busy, setBusy] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
@@ -110,12 +140,13 @@ export default function ScoutReport({
 			title: c.title,
 			text: c.why,
 		})),
-		...(report.actions ?? []).map((a) => ({
+		...actions.map((a) => ({
 			key: `a:${a._key}`,
 			kind: 'Handling',
 			title: a.title,
 			text: a.why,
 			tag: a.inRelease ? 'Ligger klar som rettelse i Studio' : undefined,
+			action: a,
 		})),
 		...steps
 			.filter((s) => s.status !== 'klaret')
@@ -127,6 +158,9 @@ export default function ScoutReport({
 			})),
 	]
 	const statusOf = (k: string): WorkStatus => work[k] ?? 'ny'
+	// Holdets estimat for det, der ikke er afvist, mod kundens retainer (Andreas 4/12-2026).
+	const estimated = actions.filter((a) => a.decision !== 'afvist').reduce((n, a) => n + (a.estimate ?? 0), 0)
+	const approvedHours = actions.filter((a) => a.decision === 'godkendt').reduce((n, a) => n + (a.estimate ?? 0), 0)
 	const open = items.filter((i) => statusOf(i.key) !== 'loest')
 	const solved = items.length - open.length
 	const pendingLogs = logs.filter((l) => (l.status ?? 'afventer') === 'afventer').length
@@ -215,6 +249,13 @@ export default function ScoutReport({
 					{open.length > 0 && <Pill color={info}>{open.length} fund at gennemgå</Pill>}
 					{solved > 0 && <Pill color={STATUS_META.done}>{solved} løst</Pill>}
 					{pendingLogs > 0 && <Pill color={STATUS_META.partial}>{pendingLogs} logforslag venter</Pill>}
+					{estimated > 0 && (
+						<Pill color={retainerHours && estimated > retainerHours ? STATUS_META.missing : STATUS_META.partial}>
+							Holdet vurderer ca. {hoursLabel(estimated)}
+							{retainerHours ? ` af ${hoursLabel(retainerHours)} i retaineren` : ''}
+							{approvedHours > 0 ? ` · ${hoursLabel(approvedHours)} godkendt` : ''}
+						</Pill>
+					)}
 				</div>
 				<div className="mt-5 flex flex-wrap items-center gap-3">
 					<button
@@ -270,6 +311,17 @@ export default function ScoutReport({
 									</div>
 									<p className="text-foreground mt-1.5 text-[15px] font-medium leading-snug">{it.title}</p>
 									{it.text && <p className="text-foreground/85 mt-1.5 text-sm leading-relaxed whitespace-pre-line">{it.text}</p>}
+									{it.action && (
+										<ActionDecide
+											action={it.action}
+											month={report.month}
+											onSaved={(a, w) => {
+												setActions((as) => as.map((x) => (x._key === a._key ? a : x)))
+												setWorkState((ws) => [...ws.filter((x) => x._key !== `a:${a._key}`), ...(w ? [{ _key: `a:${a._key}`, status: w }] : [])])
+												if (a.appliedAt) router.refresh() // logposten står i aktivitetsloggen med det samme
+											}}
+										/>
+									)}
 								</li>
 							)
 						})}
@@ -401,5 +453,177 @@ function Pill({ color, children }: { color: { bg: string; text: string }; childr
 		<span className="rounded-full px-2.5 py-1 text-xs font-medium" style={{ backgroundColor: color.bg, color: color.text }}>
 			{children}
 		</span>
+	)
+}
+
+const WHERE_LABEL: Record<NonNullable<ScoutAction['where']>, string> = {
+	sanity: 'Klar til at udgive i Sanity',
+	kode: 'Rettes i koden, med Claude',
+	andreas: 'Kun dig',
+}
+
+/**
+ * Godkend, Nej eller Ret på én af holdets handlinger (Andreas 4/12-2026).
+ * Godkend på en Sanity-handling udgiver ændringerne og skriver logposten med
+ * det samme; på en kode-handling betyder det "Claude må løse den". Intet går
+ * live eller i aktivitetsloggen før Godkend. Estimatet er kun til Andreas.
+ */
+function ActionDecide({
+	action,
+	month,
+	onSaved,
+}: {
+	action: ScoutAction
+	month: string
+	onSaved: (a: ScoutAction, work: WorkStatus | null) => void
+}) {
+	const [busy, setBusy] = useState(false)
+	const [error, setError] = useState<string | null>(null)
+	const [editing, setEditing] = useState(false)
+	const [comment, setComment] = useState(action.comment ?? '')
+	const decision = action.decision ?? 'afventer'
+	const changes = action.changes ?? []
+	const live = action.where === 'sanity' && changes.length > 0
+	const hasNew = action.estimate != null || action.where || changes.length > 0 || action.logText
+	if (!hasNew) return null
+
+	async function decide(next: ActionDecision) {
+		if (busy) return
+		setBusy(true)
+		setError(null)
+		try {
+			await post({ month, action: 'decide', key: action._key, decision: next, comment: next === 'ret' ? comment : undefined })
+			const applied = next === 'godkendt' && live
+			onSaved(
+				{ ...action, decision: next, comment: next === 'ret' ? comment : undefined, appliedAt: applied ? new Date().toISOString() : undefined },
+				next === 'afventer' || next === 'ret' ? null : next === 'godkendt' && !live ? 'laest' : 'loest',
+			)
+			setEditing(false)
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Kunne ikke gemme')
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	const muted = 'color-mix(in srgb, var(--color-foreground) 8%, transparent)'
+	return (
+		<div className="mt-3 space-y-3">
+			<div className="flex flex-wrap gap-2 text-xs">
+				{action.estimate != null && <Pill color={STATUS_META.partial}>Holdet vurderer ca. {hoursLabel(action.estimate)}</Pill>}
+				{action.where && <Pill color={{ bg: 'var(--color-background)', text: 'var(--color-foreground)' }}>{WHERE_LABEL[action.where]}</Pill>}
+			</div>
+
+			{changes.length > 0 && (
+				<ul className="space-y-2">
+					{changes.map((c) => (
+						<li key={c._key} className="rounded-lg border bg-white p-3 text-sm" style={{ borderColor: muted }}>
+							<span className="text-muted text-xs">
+								{c.label || c.field}
+								{c.path ? ` · ${c.path}` : ''}
+							</span>
+							<p className="text-muted mt-1 line-through decoration-1">{c.from || '(tom)'}</p>
+							<p className="text-foreground mt-0.5 font-medium">{c.to}</p>
+							{c.to && <span className="text-muted text-xs tabular-nums">{c.to.length} tegn</span>}
+						</li>
+					))}
+				</ul>
+			)}
+
+			{action.logText && (
+				<div className="rounded-lg border bg-white p-3 text-sm" style={{ borderColor: muted }}>
+					<span className="text-muted text-xs">Til aktivitetsloggen{live ? ', når du godkender' : ', når den er løst'}</span>
+					{action.logTitle && <p className="text-foreground mt-1 font-medium">{action.logTitle}</p>}
+					<p className="text-foreground/85 mt-0.5 leading-relaxed whitespace-pre-line">{action.logText.replace(/\*\*|\+\+/g, '')}</p>
+				</div>
+			)}
+
+			{decision === 'afventer' && !editing && (
+				<div className="flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => decide('godkendt')}
+						className="rounded-full px-4 py-1.5 text-sm font-medium"
+						style={{ backgroundColor: STATUS_META.done.dot, color: 'var(--color-background)' }}
+					>
+						{live ? 'Godkend og udgiv' : 'Godkend'}
+					</button>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => decide('afvist')}
+						className="border-foreground/15 text-foreground rounded-full border bg-white px-4 py-1.5 text-sm"
+					>
+						Nej
+					</button>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => setEditing(true)}
+						className="border-foreground/15 text-foreground rounded-full border bg-white px-4 py-1.5 text-sm"
+					>
+						Ret
+					</button>
+					<span className="text-muted text-xs">
+						{live ? 'Udgives på sitet med det samme, og logposten skrives.' : 'Claude løser den sammen med dig.'}
+					</span>
+				</div>
+			)}
+
+			{editing && (
+				<div className="space-y-2">
+					<textarea
+						value={comment}
+						onChange={(e) => setComment(e.target.value)}
+						rows={3}
+						placeholder="Hvad skal holdet gøre anderledes?"
+						className="border-foreground/15 w-full rounded-lg border bg-white p-3 text-sm"
+					/>
+					<div className="flex flex-wrap gap-2">
+						<button
+							type="button"
+							disabled={busy || !comment.trim()}
+							onClick={() => decide('ret')}
+							className="rounded-full px-4 py-1.5 text-sm font-medium"
+							style={{ backgroundColor: STATUS_META.partial.dot, color: 'var(--color-background)' }}
+						>
+							Send tilbage til holdet
+						</button>
+						<button type="button" onClick={() => setEditing(false)} className="text-muted text-sm underline underline-offset-2">
+							Annullér
+						</button>
+					</div>
+				</div>
+			)}
+
+			{decision !== 'afventer' && !editing && (
+				<div className="flex flex-wrap items-center gap-3 text-sm">
+					<Pill
+						color={decision === 'godkendt' ? STATUS_META.done : decision === 'ret' ? STATUS_META.partial : STATUS_META.missing}
+					>
+						{decision === 'godkendt'
+							? action.appliedAt
+								? 'Godkendt · udgivet og skrevet i aktivitetsloggen'
+								: 'Godkendt · Claude løser den med dig'
+							: decision === 'ret'
+								? 'Sendt tilbage til holdet'
+								: 'Afvist'}
+					</Pill>
+					{decision === 'ret' && action.comment && <span className="text-muted">“{action.comment}”</span>}
+					{!action.appliedAt && (
+						<button type="button" disabled={busy} onClick={() => decide('afventer')} className="text-muted underline underline-offset-2">
+							Fortryd
+						</button>
+					)}
+				</div>
+			)}
+
+			{error && (
+				<p className="text-sm" style={{ color: STATUS_META.missing.text }}>
+					{error}
+				</p>
+			)}
+		</div>
 	)
 }
