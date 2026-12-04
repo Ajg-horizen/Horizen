@@ -54,6 +54,52 @@ export default defineType({
 						defineField({ name: 'title', title: 'Handling', type: 'string' }),
 						defineField({ name: 'why', title: 'Hvorfor', type: 'text' }),
 						defineField({ name: 'inRelease', title: 'Ligger klar som rettelse', type: 'boolean' }),
+						// Forbered, godkend, udgiv (Andreas 4/12-2026): holdet gør arbejdet på
+						// forhånd, men intet går live eller i aktivitetsloggen, før Andreas
+						// trykker Godkend i dashboardet.
+						defineField({
+							name: 'estimate',
+							title: 'Holdets tidsestimat (timer, kun til Andreas)',
+							description: 'Hvad opgaven svarer til i kundens retainer. Aldrig på logposten.',
+							type: 'number',
+						}),
+						defineField({
+							name: 'where',
+							title: 'Hvor rettes det',
+							type: 'string',
+							options: { list: ['sanity', 'kode', 'andreas'] },
+						}),
+						defineField({
+							name: 'changes',
+							title: 'Ændringer i Sanity (udgives ved Godkend)',
+							type: 'array',
+							of: [
+								{
+									type: 'object',
+									name: 'scoutChange',
+									fields: [
+										defineField({ name: 'docId', title: 'Dokument-id', type: 'string' }),
+										defineField({ name: 'path', title: 'Side (sti)', type: 'string' }),
+										defineField({ name: 'field', title: 'Felt (fx metadata.title)', type: 'string' }),
+										defineField({ name: 'label', title: 'Navn (fx Titel)', type: 'string' }),
+										defineField({ name: 'from', title: 'Nu', type: 'text' }),
+										defineField({ name: 'to', title: 'Forslag', type: 'text' }),
+									],
+								},
+							],
+						}),
+						defineField({ name: 'logTitle', title: 'Logpostens titel', type: 'string' }),
+						defineField({ name: 'logText', title: 'Logpostens tekst', type: 'text' }),
+						defineField({
+							name: 'decision',
+							title: 'Andreas\' beslutning',
+							type: 'string',
+							options: { list: ['afventer', 'godkendt', 'afvist', 'ret'] },
+						}),
+						defineField({ name: 'comment', title: 'Andreas\' kommentar', type: 'text' }),
+						defineField({ name: 'decidedAt', title: 'Besluttet', type: 'datetime' }),
+						defineField({ name: 'decidedBy', title: 'Af', type: 'string' }),
+						defineField({ name: 'appliedAt', title: 'Udgivet', type: 'datetime' }),
 					],
 				},
 			],

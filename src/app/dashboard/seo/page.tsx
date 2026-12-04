@@ -345,7 +345,9 @@ function scoutAttention(r: ScoutReportData): number {
 		...(r.steps ?? []).filter((s) => s.status !== 'klaret').map((s) => `s:${s.stepId}`),
 	]
 	// Fund, der ikke er løst endnu, + logforslag, der venter.
-	const open = keys.filter((k) => status.get(k) !== 'loest').length
+	// En handling, der er sendt tilbage til holdet (ret), venter ikke på Andreas.
+	const sentBack = new Set((r.actions ?? []).filter((a) => a.decision === 'ret').map((a) => `a:${a._key}`))
+	const open = keys.filter((k) => status.get(k) !== 'loest' && !sentBack.has(k)).length
 	const logs = (r.logDrafts ?? []).filter((l) => (l.status ?? 'afventer') === 'afventer').length
 	return open + logs
 }
@@ -2201,6 +2203,7 @@ export default async function SeoOverviewPage({
 					dataMonthLabel={scoutReport.dataMonth ? formatMonth(scoutReport.dataMonth) : undefined}
 					stepTitles={Object.fromEntries(checklistPhases.flatMap((p) => p.steps.map((st) => [st.id, st.title])))}
 					clientName={BRAND.client}
+					retainerHours={retainerFor(checklistMonth)}
 				/>
 			) : (
 				<p className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.03] px-5 py-4 text-sm text-foreground/70">
