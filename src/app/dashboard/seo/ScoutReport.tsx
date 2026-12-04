@@ -35,6 +35,12 @@ export type ActionDecision = 'afventer' | 'godkendt' | 'afvist' | 'ret'
  */
 export type ScoutAction = {
 	_key: string
+	/**
+	 * Opgavens faste navn, fx "forside-title" (Andreas 4/12-2026: én opgave, ét kort).
+	 * Holdet genbruger det samme navn, når det finder den samme opgave igen, så
+	 * dashboardet kan vise, hvornår den blev fundet første gang, og hvor længe den har stået.
+	 */
+	taskId?: string
 	title: string
 	why?: string
 	inRelease?: boolean
@@ -45,6 +51,7 @@ export type ScoutAction = {
 	logText?: string
 	decision?: ActionDecision
 	comment?: string
+	decidedAt?: string
 	appliedAt?: string
 }
 /** Status på et punkt i Andreas' arbejdsliste (Andreas 27/11-2026). */
@@ -56,7 +63,10 @@ export type ScoutReportData = {
 	summary?: string
 	steps?: ScoutStep[]
 	actions?: ScoutAction[]
-	/** Punkter fra tidligere måneder, der ikke blev løst. Står øverst. */
+	/**
+	 * Bruges ikke længere (Andreas 4/12-2026): listen viser kun den aktuelle måned,
+	 * og intet overføres. Ældre rapporter kan stadig have feltet.
+	 */
 	carriedOver?: { _key: string; title: string; why?: string; fromMonth?: string }[]
 	/** Andreas' status pr. punkt: _key er "a:<handling>", "s:<trin>" eller "c:<overført>". */
 	work?: { _key: string; status: WorkStatus; at?: string }[]
@@ -79,6 +89,28 @@ const eyebrow = 'text-foreground/55 text-[11px] font-medium tracking-[0.14em] up
 const MONTHS = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december']
 const monthName = (m?: string) => (m ? MONTHS[Number(m.slice(5, 7)) - 1] ?? m : '')
 
+/** "3. dec. 2026" */
+const dateLabel = (iso?: string) =>
+	iso
+		? new Date(iso).toLocaleDateString('da-DK', { timeZone: 'Europe/Copenhagen', day: 'numeric', month: 'short', year: 'numeric' })
+		: ''
+const monthNo = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1
+const monthKey = (n: number) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
+
+/**
+ * Hvornår en opgave blev fundet første gang, og hvor mange måneder i træk den er
+ * fundet (Andreas 4/12-2026). Bygger på opgavens faste navn (taskId) i de
+ * tidligere rapporter; uden navn er den ny i denne måned.
+ */
+function taskAge(taskId: string | undefined, report: ScoutReportData, history: ScoutReportData[]) {
+	const seen = taskId ? history.filter((r) => (r.actions ?? []).some((a) => a.taskId === taskId)) : []
+	const months = new Set(seen.map((r) => r.month))
+	let streak = 1
+	for (let n = monthNo(report.month) - 1; months.has(monthKey(n)); n--) streak++
+	const earliest = [...seen].sort((a, b) => a.month.localeCompare(b.month))[0]
+	return { first: earliest?.createdAt ?? report.createdAt, firstMonth: earliest?.month ?? report.month, streak, again: seen.length > 0 }
+}
+
 async function post(body: Record<string, unknown>) {
 	const res = await fetch('/api/seo-scout', {
 		method: 'POST',
@@ -91,7 +123,19 @@ async function post(body: Record<string, unknown>) {
 	}
 }
 
-type WorkItem = { key: string; kind: string; title: string; text?: string; tag?: string; action?: ScoutAction }
+type WorkItem = {
+	key: string
+	kind: string
+	title: string
+	text?: string
+	tag?: string
+	action?: ScoutAction
+	/** Første gang fundet (ISO); firstMonth bruges til sorteringen, nyeste øverst. */
+	first?: string
+	firstMonth: string
+	streak: number
+	again: boolean
+}
 
 /** "1,5 t" */
 const hoursLabel = (h: number) => `${h.toLocaleString('da-DK', { maximumFractionDigits: 1 })} t`
@@ -102,7 +146,9 @@ const hoursLabel = (h: number) => `${h.toLocaleString('da-DK', { maximumFraction
  * gennemgang, ikke en ny arbejdsgang: knappen "Start gennemgangen med Claude"
  * kopierer en besked, han sætter ind i en samtale, og så tager de tjeklisten
  * punkt for punkt som altid. Punkter, de har løst, markerer Claude som løst
- * (work: loest), så de ikke overføres til næste måned. Intet herfra går til
+ * (work: loest). Listen viser kun den aktuelle måned, og intet overføres
+ * (Andreas 4/12-2026): findes en fejl stadig, finder holdet den igen, og kortet
+ * viser, hvor længe den har stået. Tidligere måneder ligger i ScoutArchive. Intet herfra går til
  * kunden eller til Vores opgaver. Nederst forslag til aktivitetsloggen
  * (Godkend/Afvis, aldrig timer pr. post) og evt. rettelser i Studio.
  */
@@ -113,8 +159,11 @@ export default function ScoutReport({
 	stepTitles,
 	clientName,
 	retainerHours = 0,
+	history = [],
 }: {
 	report: ScoutReportData
+	/** Tidligere måneders rapporter, så en opgave kan vise, hvor længe den har stået. */
+	history?: ScoutReportData[]
 	monthLabel: string
 	dataMonthLabel?: string
 	/** Trinenes navne fra tjeklisten, nøglet på stepId. */
@@ -133,30 +182,32 @@ export default function ScoutReport({
 	const [error, setError] = useState<string | null>(null)
 
 	const steps = report.steps ?? []
-	const items: WorkItem[] = [
-		...(report.carriedOver ?? []).map((c) => ({
-			key: `c:${c._key}`,
-			kind: `Overført fra ${monthName(c.fromMonth) || 'sidste måned'}`,
-			title: c.title,
-			text: c.why,
-		})),
-		...actions.map((a) => ({
-			key: `a:${a._key}`,
-			kind: 'Handling',
-			title: a.title,
-			text: a.why,
-			tag: a.inRelease ? 'Ligger klar som rettelse i Studio' : undefined,
-			action: a,
-		})),
-		...steps
-			.filter((s) => s.status !== 'klaret')
-			.map((s) => ({
-				key: `s:${s.stepId}`,
-				kind: SCOUT_STEP_LABEL[s.status],
-				title: stepTitles[s.stepId] ?? s.stepId,
-				text: s.note,
-			})),
-	]
+	// Kun denne måned, intet overført (Andreas 4/12-2026). Handlingerne først, så
+	// trinene; inden for hver gruppe det nyeste fund øverst.
+	const actionItems: WorkItem[] = actions.map((a) => ({
+		key: `a:${a._key}`,
+		kind: 'Handling',
+		title: a.title,
+		text: a.why,
+		tag: a.inRelease ? 'Ligger klar som rettelse i Studio' : undefined,
+		action: a,
+		...taskAge(a.taskId, report, history),
+	}))
+	const stepItems: WorkItem[] = steps
+		.filter((s) => s.status !== 'klaret')
+		.map((s) => ({
+			key: `s:${s.stepId}`,
+			kind: SCOUT_STEP_LABEL[s.status],
+			title: stepTitles[s.stepId] ?? s.stepId,
+			text: s.note,
+			first: report.createdAt,
+			firstMonth: report.month,
+			streak: 1,
+			again: false,
+		}))
+	const newestFirst = (a: WorkItem, b: WorkItem) => b.firstMonth.localeCompare(a.firstMonth)
+	const items: WorkItem[] = [...actionItems.sort(newestFirst), ...stepItems]
+	const workAt: Record<string, string | undefined> = Object.fromEntries(workState.map((w) => [w._key, w.at]))
 	const statusOf = (k: string): WorkStatus => work[k] ?? 'ny'
 	// Holdets estimat for det, der ikke er afvist, mod kundens retainer (Andreas 4/12-2026).
 	const estimated = actions.filter((a) => a.decision !== 'afvist').reduce((n, a) => n + (a.estimate ?? 0), 0)
@@ -281,9 +332,9 @@ export default function ScoutReport({
 			{/* Arbejdslisten */}
 			{items.length > 0 && (
 				<div className={card}>
-					<span className={eyebrow}>Det fandt spejderen</span>
+					<span className={eyebrow}>Det fandt spejderen i {monthName(report.month)}</span>
 					<p className="text-muted mt-2 text-sm leading-relaxed">
-						Udgangspunktet for jeres gennemgang. Punkter, I løser sammen, bliver markeret som løst, så de ikke kommer igen næste måned. Intet herfra går til kunden.
+						Kun det, holdet har fundet denne måned, med det nyeste øverst. Det, I ikke når, bliver ikke flyttet med til næste måned. Findes det stadig, finder holdet det igen, og så står der, hvor længe det har stået. Intet herfra går til kunden.
 					</p>
 					<ul className="mt-4 space-y-3">
 						{items.map((it) => {
@@ -307,7 +358,17 @@ export default function ScoutReport({
 											{it.kind}
 										</span>
 										{it.tag && <Pill color={STATUS_META.done}>{it.tag}</Pill>}
+										{it.streak > 1 && <Pill color={STATUS_META.missing}>Set {it.streak} måneder i træk</Pill>}
 										{isDone && <Pill color={STATUS_META.done}>Løst</Pill>}
+										<span className="text-muted ml-auto text-xs tabular-nums">
+											{[
+												it.again ? `Fundet første gang ${dateLabel(it.first)}` : `Fundet ${dateLabel(it.first)}`,
+												it.action?.decidedAt && it.action.decision !== 'afventer' ? `besluttet ${dateLabel(it.action.decidedAt)}` : '',
+												isDone && workAt[it.key] ? `løst ${dateLabel(workAt[it.key])}` : '',
+											]
+												.filter(Boolean)
+												.join(' · ')}
+										</span>
 									</div>
 									<p className="text-foreground mt-1.5 text-[15px] font-medium leading-snug">{it.title}</p>
 									{it.text && <p className="text-foreground/85 mt-1.5 text-sm leading-relaxed whitespace-pre-line">{it.text}</p>}
@@ -625,5 +686,91 @@ function ActionDecide({
 				</p>
 			)}
 		</div>
+	)
+}
+
+const DECISION_LABEL: Record<Exclude<ActionDecision, 'afventer'>, string> = {
+	godkendt: 'Godkendt',
+	afvist: 'Nej tak',
+	ret: 'Sendt tilbage til holdet',
+}
+
+/**
+ * Arkivet: tidligere måneders gennemgange (Andreas 4/12-2026). En dagbog over det,
+ * der faktisk skete (beslutninger, løste punkter, poster i aktivitetsloggen), ikke
+ * en opgaveliste. Det uløste står aldrig her: findes det stadig, har holdet fundet
+ * det igen i en nyere måned, så den samme opgave aldrig ligger her flere gange.
+ * Lukket fra start, nyeste måned øverst.
+ */
+export function ScoutArchive({ reports, stepTitles }: { reports: ScoutReportData[]; stepTitles: Record<string, string> }) {
+	if (!reports.length) return null
+	const sorted = [...reports].sort((a, b) => b.month.localeCompare(a.month))
+	return (
+		<section aria-labelledby="scout-archive" className={card}>
+			<span id="scout-archive" className={eyebrow}>
+				Arkiv · tidligere gennemgange
+			</span>
+			<p className="text-muted mt-2 text-sm leading-relaxed">
+				Det, der skete i de tidligere måneder: dine beslutninger, det, der blev løst, og posterne i aktivitetsloggen. Det uløste er ikke med. Findes det stadig, har holdet fundet det igen, og så står det i den nyeste måned.
+			</p>
+			<div className="mt-4 space-y-2">
+				{sorted.map((r) => {
+					const titleOf = (key: string) => {
+						const id = key.slice(2)
+						if (key.startsWith('a:')) return r.actions?.find((a) => a._key === id)?.title
+						if (key.startsWith('s:')) return stepTitles[id] ?? id
+						return r.carriedOver?.find((c) => c._key === id)?.title
+					}
+					type Ev = { at?: string; title: string; what: string; kind: 'besluttet' | 'loest' | 'log' }
+					const events: Ev[] = [
+						...(r.actions ?? [])
+							.filter((a) => a.decision && a.decision !== 'afventer')
+							.map((a): Ev => ({ at: a.decidedAt, title: a.title, what: DECISION_LABEL[a.decision as Exclude<ActionDecision, 'afventer'>], kind: 'besluttet' })),
+						...(r.work ?? [])
+							.filter((w) => w.status === 'loest')
+							.map((w): Ev => ({ at: w.at, title: titleOf(w._key) ?? 'Punkt', what: 'Løst', kind: 'loest' })),
+						...(r.logDrafts ?? [])
+							.filter((l) => l.status === 'tilfoejet')
+							.map((l): Ev => ({ at: l.date, title: l.title, what: 'I aktivitetsloggen', kind: 'log' })),
+					].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
+					const count = (k: Ev['kind']) => events.filter((e) => e.kind === k).length
+					const counts = [
+						count('besluttet') ? `${count('besluttet')} besluttet` : '',
+						count('loest') ? `${count('loest')} løst` : '',
+						count('log') ? `${count('log')} ${count('log') === 1 ? 'logpost' : 'logposter'}` : '',
+					].filter(Boolean)
+					return (
+						<details key={r.month} className="border-foreground/[0.08] rounded-xl border">
+							<summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2 px-4 py-3">
+								<span className="text-foreground text-[15px] font-medium capitalize">
+									{monthName(r.month)} {r.month.slice(0, 4)}
+								</span>
+								<span className="text-muted text-xs tabular-nums">
+									{[r.createdAt ? `Gennemgang fra ${dateLabel(r.createdAt)}` : '', counts.join(' · ') || 'Intet besluttet'].filter(Boolean).join(' · ')}
+								</span>
+							</summary>
+							<div className="px-4 pb-4">
+								{r.summary && <p className="text-foreground/80 text-sm leading-relaxed whitespace-pre-line">{r.summary}</p>}
+								{events.length > 0 ? (
+									<ul className="mt-3 space-y-2">
+										{events.map((e, i) => (
+											<li key={i} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+												<span className="text-foreground">{e.title}</span>
+												<span className="text-muted text-xs tabular-nums">
+													{e.what}
+													{e.at ? ` · ${dateLabel(e.at)}` : ''}
+												</span>
+											</li>
+										))}
+									</ul>
+								) : (
+									<p className="text-muted mt-3 text-sm">Der blev ikke besluttet eller løst noget fra denne gennemgang.</p>
+								)}
+							</div>
+						</details>
+					)
+				})}
+			</div>
+		</section>
 	)
 }

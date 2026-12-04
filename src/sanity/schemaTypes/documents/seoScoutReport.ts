@@ -51,6 +51,9 @@ export default defineType({
 					type: 'object',
 					name: 'scoutAction',
 					fields: [
+						// Opgavens faste navn (Andreas 4/12-2026: én opgave, ét kort). Samme navn, når
+						// holdet finder den samme opgave igen, så dashboardet viser, hvor længe den har stået.
+						defineField({ name: 'taskId', title: 'Opgavens faste navn (fx forside-title)', type: 'string' }),
 						defineField({ name: 'title', title: 'Handling', type: 'string' }),
 						defineField({ name: 'why', title: 'Hvorfor', type: 'text' }),
 						defineField({ name: 'inRelease', title: 'Ligger klar som rettelse', type: 'boolean' }),
@@ -106,7 +109,9 @@ export default defineType({
 		}),
 		defineField({
 			name: 'carriedOver',
-			title: 'Overført fra tidligere måneder',
+			title: 'Overført fra tidligere måneder (bruges ikke længere)',
+			description: 'Andreas 4/12-2026: listen viser kun den aktuelle måned, og intet overføres.',
+			hidden: true,
 			type: 'array',
 			of: [
 				{

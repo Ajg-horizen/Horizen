@@ -32,7 +32,7 @@ import TodoCard, { type TodoDone, type TodoSeen } from './TodoCard'
 import FindingsTab from './FindingsTab'
 import MessagesTab, { type SentMessage } from './MessagesTab'
 import { senderProfile, type MessageDraft } from './messageText'
-import ScoutReport, { type ScoutReportData, type ScoutStep } from './ScoutReport'
+import ScoutReport, { ScoutArchive, type ScoutReportData, type ScoutStep } from './ScoutReport'
 import SeoCheckStatus, { type SeoCheckRun } from './SeoCheckStatus'
 import TechniquesTab from './TechniquesTab'
 import SeoMapTab from './SeoMapTab'
@@ -339,8 +339,8 @@ async function getChecklists(): Promise<{ month: string; done: ChecklistDone[] }
 /** Punkter i spejderens rapport, der venter på Andreas (åbne fund + logforslag). */
 function scoutAttention(r: ScoutReportData): number {
 	const status = new Map((r.work ?? []).map((w) => [w._key, w.status]))
+	// Kun denne måned; intet overføres fra tidligere måneder (Andreas 4/12-2026).
 	const keys = [
-		...(r.carriedOver ?? []).map((c) => `c:${c._key}`),
 		...(r.actions ?? []).map((a) => `a:${a._key}`),
 		...(r.steps ?? []).filter((s) => s.status !== 'klaret').map((s) => `s:${s.stepId}`),
 	]
@@ -2204,6 +2204,7 @@ export default async function SeoOverviewPage({
 					stepTitles={Object.fromEntries(checklistPhases.flatMap((p) => p.steps.map((st) => [st.id, st.title])))}
 					clientName={BRAND.client}
 					retainerHours={retainerFor(checklistMonth)}
+					history={scoutReports.filter((r) => r.month < scoutReport.month)}
 				/>
 			) : (
 				<p className="rounded-2xl border border-foreground/[0.08] bg-foreground/[0.03] px-5 py-4 text-sm text-foreground/70">
@@ -2224,6 +2225,11 @@ export default async function SeoOverviewPage({
 						? new Date(scoutReport.createdAt).toLocaleDateString('da-DK', { timeZone: 'Europe/Copenhagen', day: 'numeric', month: 'short' })
 						: undefined
 				}
+			/>
+			{/* Arkivet nederst, lukket fra start (Andreas 4/12-2026) */}
+			<ScoutArchive
+				reports={scoutReports.filter((r) => r.month < checklistMonth)}
+				stepTitles={Object.fromEntries(checklistPhases.flatMap((p) => p.steps.map((st) => [st.id, st.title])))}
 			/>
 		</div>
 	)
