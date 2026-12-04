@@ -246,7 +246,9 @@ export default function ScoutReport({
 	// godkendt i (Andreas 27/11-2026). "Godkend" alene poster intet.
 	const router = useRouter()
 	const approvedLogs = logs.filter((l) => l.status === 'godkendt').length
-	const shownLogs = [...logs].sort((a, b) => trinNo(a.title) - trinNo(b.title))
+	// Tilføjede poster forsvinder herfra; de står i aktivitetsloggen (Andreas 4/12-2026),
+	// så listen ikke vokser for hver gang.
+	const shownLogs = logs.filter((l) => l.status !== 'tilfoejet').sort((a, b) => trinNo(a.title) - trinNo(b.title))
 	async function postApproved() {
 		if (busy || !approvedLogs) return
 		const before = logs
@@ -413,7 +415,7 @@ export default function ScoutReport({
 			)}
 
 			{/* Forslag til aktivitetsloggen */}
-			{logs.length > 0 && (
+			{shownLogs.length > 0 && (
 				<div className={card}>
 					<span className={eyebrow}>Forslag til aktivitetsloggen</span>
 					<p className="text-muted mt-2 text-sm leading-relaxed">
