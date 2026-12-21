@@ -60,6 +60,7 @@ import {
 	uniqueLeads,
 	isInquiry,
 } from './SiteEventsSections'
+import { getGoogleAi, publishedMonth, type GoogleAi } from './googleAi'
 import VisitsTab from './VisitsTab'
 import { SEASON_HAS_DATA, seasonDataNote, seasonUpdateDue } from './season'
 import { LockedTab, SeoInterestButton } from './SeoLocked'
@@ -1350,10 +1351,14 @@ function GoalsTab() {
 /** Fanen AI-søgning: besøg fra ChatGPT, Perplexity m.fl. (GEO). */
 function AiSearchTab({
 	aiVisits,
+	googleAi,
+	aiMonth,
 	unreadable,
 	isHorizen,
 }: {
 	aiVisits: AiVisit[]
+	googleAi: GoogleAi | null
+	aiMonth: string
 	unreadable: boolean
 	isHorizen: boolean
 }) {
@@ -1367,7 +1372,11 @@ function AiSearchTab({
 			{unreadable ? (
 				<SiteEventsUnreadable isHorizen={isHorizen} />
 			) : (
-				<AiVisitsSection visits={aiVisits} now={new Date().toISOString()} />
+				<AiVisitsSection
+					visits={aiVisits}
+					googleAi={googleAi}
+					month={aiMonth}
+				/>
 			)}
 		</div>
 	)
@@ -1796,7 +1805,7 @@ export default async function SeoOverviewPage({
 		}))
 	const directoryMarks = await getDirectoryMarks()
 	const sentMessages = isHorizen ? await getSentMessages() : []
-	const [snapshots, seoCheckRun, leadRows, aiRows, searchTrend, pageHealth, visits, companies, keywordMovement] = await Promise.all([
+	const [snapshots, seoCheckRun, leadRows, aiRows, searchTrend, pageHealth, visits, companies, keywordMovement, googleAi] = await Promise.all([
 		getSnapshots(),
 		getSeoCheckRun(),
 		getSiteEvents<LeadEvent>('leadEvent', 'type, path, source, createdAt'),
@@ -1809,6 +1818,8 @@ export default async function SeoOverviewPage({
 		getCompanies(),
 		// Placering før og nu pr. søgning (src/app/dashboard/seo/keywordMovement.ts)
 		getKeywordMovement(),
+		// Klik og visninger fra Googles AI-svar (src/app/dashboard/seo/googleAi.ts)
+		getGoogleAi(),
 	])
 	const leadEvents = leadRows ?? []
 	const aiVisits = aiRows ?? []
@@ -2561,7 +2572,21 @@ export default async function SeoOverviewPage({
 	const pctChange = (a?: number, b?: number) => (a != null && b ? ((a - b) / b) * 100 : null)
 	// Klik på book tid og til kontakt tælles ikke som henvendelser (isInquiry)
 	const leadsThisMonth = uniqueLeads(leadEvents).filter((e) => isInquiry(e) && e.createdAt.startsWith(currentMonthKey)).length
-	const aiThisMonth = aiVisits.filter((e) => e.createdAt.startsWith(currentMonthKey)).length
+	// Alle AI-besøg (Andreas 21/12-2026): klik fra Googles AI-svar (Search
+	// Console, googleAi.ts) + besøg fra ChatGPT, Perplexity m.fl. (egen tæller).
+	// De to overlapper ikke. Eksempeldata lægges aldrig til. Tallet følger
+	// samme måned som Klik fra Google og Visninger og skifter kun den 3.
+	const aiMonth = latestSnap?.month ?? publishedMonth()
+	const aiMonthLabel = new Date(`${aiMonth}-01T00:00:00`).toLocaleDateString('da-DK', { month: 'long' })
+	const aiOwnThisMonth = siteEventsUnreadable
+		? null
+		: aiVisits.filter((e) => e.createdAt.startsWith(aiMonth)).length
+	const googleAiThisMonth =
+		googleAi && !googleAi.demo
+			? (googleAi.months.find((m) => m.month === aiMonth)?.clicks ?? 0)
+			: null
+	const aiThisMonth = (aiOwnThisMonth ?? 0) + (googleAiThisMonth ?? 0)
+	const aiThisMonthKnown = aiOwnThisMonth !== null || googleAiThisMonth !== null
 	const companiesThisMonth = companies?.periods?.thisMonth?.companies?.length ?? 0
 	const locked = (tab: ReactNode) => (seoLocked ? undefined : tab)
 	const lockedTabs = {
@@ -2585,7 +2610,7 @@ export default async function SeoOverviewPage({
 				teaser={
 					aiThisMonth > 0 ? (
 						<>
-							Der er kommet <strong>{aiThisMonth} {aiThisMonth === 1 ? 'besøg' : 'besøg'}</strong> fra AI-tjenester som ChatGPT og Perplexity i {monthLabel}.
+							Der er kommet <strong>{aiThisMonth} {aiThisMonth === 1 ? 'besøg' : 'besøg'}</strong> fra AI, fx Googles AI-svar og ChatGPT, i {aiMonthLabel}.
 						</>
 					) : (
 						<>Vi måler, hvor mange der finder jer via AI-tjenester som ChatGPT og Perplexity.</>
@@ -2845,8 +2870,8 @@ export default async function SeoOverviewPage({
 				<StatCard
 					label="Besøg fra AI"
 					tone="violet"
-					value={siteEventsUnreadable ? '–' : String(aiThisMonth)}
-					hint={`i ${monthLabel} indtil nu`}
+					value={aiThisMonthKnown ? String(aiThisMonth) : '–'}
+					hint={`i ${aiMonthLabel}`}
 					icon={<CardIcon d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z" />}
 				/>
 			</div>
@@ -2949,7 +2974,7 @@ export default async function SeoOverviewPage({
 						...(goalMonths.length > 0 || isHorizen || seoLocked
 							? [{ id: 'maal', label: 'Mål og resultater', locked: seoLocked, content: locked(<GoalsTab />) ?? lockedTabs.maal }]
 							: []),
-						{ id: 'ai', label: 'AI-søgning', locked: seoLocked, content: locked(<AiSearchTab aiVisits={aiVisits} unreadable={siteEventsUnreadable} isHorizen={isHorizen} />) ?? lockedTabs.ai },
+						{ id: 'ai', label: 'AI-søgning', locked: seoLocked, content: locked(<AiSearchTab aiVisits={aiVisits} googleAi={googleAi} aiMonth={aiMonth} unreadable={siteEventsUnreadable} isHorizen={isHorizen} />) ?? lockedTabs.ai },
 						// Uden kundens egne sæsontal er fanen tom (ingen eksempeltal, Andreas 20/11-2026)
 						{
 							id: 'saeson',

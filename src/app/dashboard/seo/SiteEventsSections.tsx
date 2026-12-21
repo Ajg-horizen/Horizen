@@ -2,6 +2,7 @@ import { AI_SOURCES, type AiSource } from '@/lib/aiSources'
 import type { LeadType } from '@/lib/siteEvents'
 import { TRAFFIC_SOURCES, type TrafficSource } from '@/lib/trafficSource'
 import type { SeoSnapshot } from './data'
+import type { GoogleAi } from './googleAi'
 import SeasonChart from './SeasonChart'
 import { SEASON_HAS_DATA, smoothPath } from './season'
 import { DarkTabLink } from './TabLink'
@@ -92,13 +93,16 @@ function formatMonth(month: string): string {
 function Th({
 	children,
 	right,
+	tight,
 }: {
 	children: React.ReactNode
 	right?: boolean
+	/** Mindre luft, til tabeller med mange kolonner (AI-tjenesterne) */
+	tight?: boolean
 }) {
 	return (
 		<th
-			className={`text-muted px-5 py-3 text-xs font-medium tracking-[0.1em] uppercase ${right ? 'text-right' : 'text-left'}`}
+			className={`text-muted ${tight ? 'px-3' : 'px-5'} py-3 text-xs font-medium tracking-[0.1em] uppercase ${right ? 'text-right' : 'text-left'}`}
 		>
 			{children}
 		</th>
@@ -965,37 +969,73 @@ function LeadSources({
 
 export function AiVisitsSection({
 	visits,
-	now,
+	googleAi,
+	month,
 }: {
 	visits: AiVisit[]
-	now: string
+	/** Klik og visninger fra Googles AI-svar (googleAi.ts); null = kunne ikke hentes. */
+	googleAi: GoogleAi | null
+	/**
+	 * Seneste udgivne måned ('ÅÅÅÅ-MM'), samme som de månedlige Google-tal
+	 * (Andreas 21/12-2026): AI-tallene skifter kun den 3., ikke løbende.
+	 */
+	month: string
 }) {
-	const months = monthsFromFirst(visits, new Date(now))
+	// Alle AI-tjenester i én opgørelse (Andreas 21/12-2026): Googles AI-svar
+	// (Search Console) som én tjeneste ved siden af ChatGPT m.fl. (egen tæller).
+	// De to overlapper ikke, så de kan lægges sammen.
+	type Key = AiSource | 'google'
+	const services: { key: Key; label: string }[] = [
+		{ key: 'google', label: 'Google AI' },
+		...AI_SOURCES.map((s) => ({ key: s.key as Key, label: s.label })),
+	]
+	const shown = visits.filter((v) => v.createdAt.slice(0, 7) <= month)
+	const googleMonths = (googleAi?.months ?? []).filter((m) => m.month <= month)
+	const months = monthsFromFirst(
+		[
+			...shown,
+			...googleMonths
+				.filter((m) => m.clicks > 0)
+				.map((m) => ({ createdAt: `${m.month}-01` })),
+		],
+		new Date(`${month}-15T12:00:00`),
+	)
 	const current = months[0]
 	const empty = () =>
-		Object.fromEntries(AI_SOURCES.map((s) => [s.key, 0])) as Record<
-			AiSource,
-			number
-		>
-	const sum = (c: Record<AiSource, number>) =>
+		Object.fromEntries(services.map((s) => [s.key, 0])) as Record<Key, number>
+	const sum = (c: Record<Key, number>) =>
 		Object.values(c).reduce((a, b) => a + b, 0)
 
 	const byMonth = new Map(months.map((m) => [m, empty()]))
 	const byPage = new Map<string, number>()
-	for (const v of visits) {
+	for (const v of shown) {
 		const c = byMonth.get(v.createdAt.slice(0, 7))
 		if (c && v.source in c) c[v.source] += 1
 		byPage.set(v.path, (byPage.get(v.path) ?? 0) + 1)
 	}
+	for (const m of googleMonths) {
+		const c = byMonth.get(m.month)
+		if (c) c.google += m.clicks
+	}
+	for (const p of googleAi?.pages ?? []) {
+		if (p.clicks) byPage.set(p.page, (byPage.get(p.page) ?? 0) + p.clicks)
+	}
 	const cur = byMonth.get(current) ?? empty()
+	const googleCur = googleMonths.find((m) => m.month === current)
 
 	return (
 		<section>
 			<p className="text-muted max-w-3xl text-sm leading-relaxed">
-				Besøgende, der klikker ind på sitet fra et svar i ChatGPT, Perplexity,
-				Claude, Gemini eller Copilot, talt anonymt (uden cookies). Det viser, om
-				AI-tjenesterne bruger og linker til indholdet, når folk spørger dem i
-				stedet for at google.
+				Besøgende, der klikker ind på sitet fra et AI-svar: Googles AI-svar
+				øverst i søgningen (AI Overviews og AI Mode) og svar i ChatGPT,
+				Perplexity, Claude, Gemini eller Copilot. Det viser, om AI-tjenesterne
+				bruger og linker til indholdet, når folk spørger dem i stedet for at
+				google.
+				{googleAi?.demo && (
+					<span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700">
+						Googles tal er eksempeldata (kun lokalt)
+					</span>
+				)}
 			</p>
 
 			<div className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -1006,16 +1046,14 @@ export function AiVisitsSection({
 					<div className="text-foreground mt-3 text-3xl font-normal tracking-[-0.03em] md:text-[2.5rem]">
 						{sum(cur)}
 					</div>
-					<p className="text-muted mt-2 text-xs">
-						{formatMonth(current)} indtil nu
-					</p>
+					<p className="text-muted mt-2 text-xs">{formatMonth(current)}</p>
 				</div>
 				<div className={`p-6 sm:col-span-2 ${card}`}>
 					<span className="text-muted text-xs font-medium tracking-[0.15em] uppercase">
 						Fordelt på tjeneste
 					</span>
 					<ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
-						{AI_SOURCES.map((s) => (
+						{services.map((s) => (
 							<li
 								key={s.key}
 								className="text-foreground flex justify-between text-sm"
@@ -1029,16 +1067,16 @@ export function AiVisitsSection({
 			</div>
 
 			<div className={`mt-6 overflow-x-auto ${card}`}>
-				<table className="w-full min-w-[620px] text-sm">
+				<table className="w-full min-w-[600px] text-sm">
 					<thead>
 						<tr className="border-foreground/[0.08] border-b">
-							<Th>Måned</Th>
-							{AI_SOURCES.map((s) => (
-								<Th key={s.key} right>
+							<Th tight>Måned</Th>
+							{services.map((s) => (
+								<Th key={s.key} right tight>
 									{s.label}
 								</Th>
 							))}
-							<Th right>I alt</Th>
+							<Th right tight>I alt</Th>
 						</tr>
 					</thead>
 					<tbody>
@@ -1049,19 +1087,18 @@ export function AiVisitsSection({
 									key={m}
 									className="border-foreground/[0.06] border-b last:border-0"
 								>
-									<td className="text-foreground px-5 py-3 font-medium">
+									<td className="text-foreground px-3 py-3 font-medium">
 										{formatMonth(m)}
-										{m === current && <CurrentMonth />}
 									</td>
-									{AI_SOURCES.map((s) => (
+									{services.map((s) => (
 										<td
 											key={s.key}
-											className="text-foreground px-5 py-3 text-right"
+											className="text-foreground px-3 py-3 text-right"
 										>
 											{c[s.key]}
 										</td>
 									))}
-									<td className="text-foreground px-5 py-3 text-right font-medium">
+									<td className="text-foreground px-3 py-3 text-right font-medium">
 										{sum(c)}
 									</td>
 								</tr>
@@ -1079,15 +1116,56 @@ export function AiVisitsSection({
 					.map(([p, n]) => [p, `${n} besøg`])}
 			/>
 
+			{/* Kun Google oplyser, hvor tit sitet blev vist i et AI-svar */}
+			<div className={`mt-6 p-6 ${card}`}>
+				<span className="text-muted text-xs font-medium tracking-[0.15em] uppercase">
+					Vist i Googles AI-svar
+				</span>
+				{googleAi ? (
+					<>
+						<div className="mt-3 flex flex-wrap gap-x-10 gap-y-3">
+							<div>
+								<div className="text-foreground text-2xl font-normal tracking-[-0.02em]">
+									{googleCur?.impressions ?? 0}
+								</div>
+								<p className="text-muted mt-1 text-xs">visninger</p>
+							</div>
+							<div>
+								<div className="text-foreground text-2xl font-normal tracking-[-0.02em]">
+									{pct(googleCur?.clicks ?? 0, googleCur?.impressions ?? 0)}
+								</div>
+								<p className="text-muted mt-1 text-xs">klikrate</p>
+							</div>
+						</div>
+						<p className="text-muted mt-3 text-xs leading-relaxed">
+							{formatMonth(current)}. En visning er, når sitet stod som
+							kilde i et AI-svar i Google-søgningen. Kun Google oplyser det; de
+							andre AI-tjenester viser kun klikkene.
+						</p>
+					</>
+				) : (
+					<p className="text-muted mt-3 text-sm">
+						Tallene fra Googles AI-svar kunne ikke hentes lige nu, så de mangler
+						også i oversigten ovenfor.
+					</p>
+				)}
+			</div>
+
 			<p className="text-muted mt-4 max-w-3xl text-xs leading-relaxed">
 				<span className="font-medium">Ikke med her:</span> når en AI nævner
-				virksomheden, uden at nogen klikker, og AI-svar i Googles egne
-				søgeresultater (de tæller som klik fra Google). Nogle apps sender ikke,
-				hvor besøgeren kom fra, så tallet er et minimum.
+				virksomheden, uden at nogen klikker. Googles tal kommer fra Google Search
+				Console; de andre tælles anonymt af sitet selv (uden cookies). Nogle apps sender ikke, hvor besøgeren kom fra, så tallet er et
+				minimum. Tallene opdateres én gang om måneden, den 3., sammen med de
+				andre tal fra Google.
 			</p>
 		</section>
 	)
 }
+
+const pct = (clicks: number, impressions: number) =>
+	impressions
+		? `${((clicks / impressions) * 100).toLocaleString('da-DK', { maximumFractionDigits: 1 })} %`
+		: '–'
 
 /** Fanen Synlighed → Sæsoner: Googles sæson pr. ydelse med jeres henvendelser pr. måned ovenpå. */
 export function SeasonSection({ events, now }: { events: LeadEvent[]; now: string }) {

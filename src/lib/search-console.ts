@@ -310,3 +310,65 @@ export async function fetchSearchConsoleDaily(
 		.filter((d) => d.date)
 		.sort((a, b) => a.date.localeCompare(b.date))
 }
+
+/** Én række fra Googles AI-svar (AI Overviews + AI Mode), pr. dag eller pr. side. */
+export type SearchConsoleGenerativeAiRow = {
+	key: string // "ÅÅÅÅ-MM-DD" eller sti, fx "/erhverv"
+	clicks: number
+	impressions: number
+}
+
+/**
+ * Klik og visninger fra Googles AI-svar (AI Overviews, AI Mode), som i
+ * Search Console-rapporten "Generative AI features" (Andreas 21/12-2026).
+ * API'et kan det fra 9/12-2026 via `scope: 'generativeAi'`. Det giver ingen
+ * placering og ingen søgeord (Google afviser query-dimensionen), kun dag og side.
+ * Sider lægges sammen pr. sti, så www/non-www og ?utm_-varianter tæller som én.
+ */
+export async function fetchSearchConsoleGenerativeAi(
+	site: string,
+	startDate: string,
+	endDate: string,
+	dimension: 'date' | 'page',
+): Promise<SearchConsoleGenerativeAiRow[]> {
+	const token = await getAccessToken()
+	const url = `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
+		site,
+	)}/searchAnalytics/query`
+	const res = await fetch(url, {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			startDate,
+			endDate,
+			dimensions: [dimension],
+			scope: 'generativeAi',
+			rowLimit: 1000,
+		}),
+	})
+	if (!res.ok)
+		throw new Error(`Search Console (Googles AI-svar) ${res.status}: ${await res.text()}`)
+
+	const rows: Array<{ keys?: string[]; clicks?: number; impressions?: number }> =
+		(await res.json()).rows ?? []
+	const merged = new Map<string, SearchConsoleGenerativeAiRow>()
+	for (const r of rows) {
+		let key = r.keys?.[0] ?? ''
+		if (dimension === 'page') {
+			try {
+				key = new URL(key).pathname
+			} catch {}
+			if (key.length > 1) key = key.replace(/\/+$/, '')
+		}
+		if (!key) continue
+		const cur = merged.get(key) ?? { key, clicks: 0, impressions: 0 }
+		cur.clicks += r.clicks ?? 0
+		cur.impressions += r.impressions ?? 0
+		merged.set(key, cur)
+	}
+	return [...merged.values()].map((r) => ({
+		key: r.key,
+		clicks: Math.round(r.clicks),
+		impressions: Math.round(r.impressions),
+	}))
+}
