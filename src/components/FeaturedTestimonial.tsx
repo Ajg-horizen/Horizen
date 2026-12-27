@@ -3,14 +3,15 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import Container from "@/components/Container";
+import ReviewStars from "@/components/ReviewStars";
 import TestimonialAvatar from "@/components/TestimonialAvatar";
 import TestimonialCompany from "@/components/TestimonialCompany";
 import { fadeIn } from "@/lib/animations";
 import { getFeaturedTestimonial, type Testimonial } from "@/lib/testimonials";
 
 /**
- * Selve testimonial-indholdet (citat + forfatter). Ingen stjerner:
- * Trustpilots stjerner må kun vises i deres egne widgets.
+ * Selve testimonial-indholdet (stjerner + citat + forfatter). Stjernerne er
+ * neutrale (tekstfarven), aldrig Trustpilots grønne felter.
  * Eksporteret uden wrapper så forskellige sider kan ombryde den
  * med deres egen sektion-styling (card, bordered, plain osv.)
  */
@@ -22,7 +23,7 @@ export function TestimonialBody({
   /** "responsive" = venstre på mobil, center på desktop. "center" = altid center. "left" = altid venstre. */
   align?: "responsive" | "center" | "left";
 }) {
-  const { quote, author } = testimonial;
+  const { quote, rating, author } = testimonial;
   // Label-hierarki: navn som hovedlinje, role/company/location som subtitle.
   // Fallback til company hvis navn ikke findes (undgå tom hovedlinje).
   const mainLabel = author.name || author.company || "";
@@ -66,6 +67,9 @@ export function TestimonialBody({
       variants={fadeIn}
       className={`max-w-3xl mx-auto ${outerAlign}`}
     >
+      <div className={`mb-8 flex ${flexAlign}`}>
+        <ReviewStars count={rating} />
+      </div>
       <blockquote className="text-2xl md:text-3xl font-light leading-relaxed tracking-tight">
         &ldquo;{quote}&rdquo;
       </blockquote>

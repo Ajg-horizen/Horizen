@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { InfiniteSlider } from "@/components/ui/infinite-slider";
 import TestimonialAvatar from "@/components/TestimonialAvatar";
 import TestimonialCompany from "@/components/TestimonialCompany";
+import ReviewStars from "@/components/ReviewStars";
 import TrustpilotLink from "@/components/TrustpilotLink";
 import { fadeIn } from "@/lib/animations";
 import { testimonials } from "@/lib/testimonials";
@@ -33,7 +34,8 @@ export default function TrustpilotSection() {
               className="w-[340px] shrink-0 rounded-2xl border border-foreground/[0.06] bg-background p-8 flex flex-col justify-between"
             >
               <div>
-                <p className="text-sm leading-relaxed text-foreground/80">
+                <ReviewStars count={t.rating} />
+                <p className="mt-5 text-sm leading-relaxed text-foreground/80">
                   &ldquo;{t.quote}&rdquo;
                 </p>
               </div>
