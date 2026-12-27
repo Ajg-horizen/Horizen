@@ -163,14 +163,10 @@ function AiChatDemo({
             className="mt-4 flex flex-wrap items-center gap-2.5"
           >
             <CredLink href={credentials.trustpilotUrl}>
-              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-[#00b67a]">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-              </svg>
+              {/* Kun navn og link: Trustpilots stjerne, score og antal
+                  anmeldelser må ikke vises uden for deres egne widgets. */}
               <span className="text-sm font-semibold">Trustpilot</span>
-              <span className="text-sm text-white/60">
-                {credentials.trustpilotScore} / 5
-                {credentials.trustpilotReviews ? ` · ${credentials.trustpilotReviews}` : ""}
-              </span>
+              <span className="text-sm text-white/60">Læs anmeldelserne</span>
             </CredLink>
             {credentials.bMaerket && (
               <CredLink href={credentials.bMaerketUrl}>

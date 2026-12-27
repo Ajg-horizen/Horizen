@@ -11,15 +11,21 @@
  */
 
 /**
- * Horizens samlede bedømmelse, som Trustpilot selv viser den.
- * Tjek og opdatér tallene på profilen, når der kommer nye anmeldelser.
+ * Horizens profil på Trustpilot. Kun linket: score, stjerner og antal
+ * anmeldelser må ikke vises uden for Trustpilots egne widgets.
  */
 export const TRUSTPILOT = {
   url: "https://dk.trustpilot.com/review/horizen.dk",
-  score: 4.5,
-  count: 13,
-  label: "Fremragende",
-  checkedAt: "2026-11-26",
+} as const;
+
+/**
+ * Tallene fra Trustpilot-profilen til de skjulte Google-data (JSON-LD i
+ * layoutet). Må ALDRIG vises på sitet. Rettes i hånden, når profilen ændrer
+ * sig. Tjekket 27/12-2026: 4,5 og 14 anmeldelser.
+ */
+export const TRUSTPILOT_SCHEMA = {
+  ratingValue: "4.5",
+  reviewCount: 14,
 } as const;
 
 export type TestimonialSource = "trustpilot" | "direct" | "interview";

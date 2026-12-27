@@ -5,7 +5,7 @@ import ScrollToTop from "@/components/ScrollToTop";
 import SmoothScroll from "@/components/SmoothScroll";
 import BackToTopButton from "@/components/BackToTopButton";
 import CalEmbed from "@/components/CalEmbed";
-import { testimonials } from "@/lib/testimonials";
+import { testimonials, TRUSTPILOT_SCHEMA } from "@/lib/testimonials";
 import "./globals.css";
 import SiteTracking from "@/components/SiteTracking";
 import ConsentGtm from "@/components/ConsentGtm";
@@ -126,20 +126,17 @@ const organizationSchema = {
     ],
   },
   sameAs: [],
-  // Schema-reviews afspejler KUN de faktiske Trustpilot-reviews (ikke direct/interview-kilder),
-  // så aggregate-rating matcher hvad Google selv kan verificere mod Trustpilot.
-  aggregateRating: (() => {
-    const tp = testimonials.filter((t) => t.source === "trustpilot");
-    return {
-      "@type": "AggregateRating",
-      ratingValue: (
-        tp.reduce((sum, t) => sum + t.rating, 0) / tp.length
-      ).toFixed(1),
-      reviewCount: tp.length,
-      bestRating: 5,
-      worstRating: 1,
-    };
-  })(),
+  // Samlet score og antal følger Trustpilot-profilen (TRUSTPILOT_SCHEMA), så
+  // tallene matcher det, Google selv kan se på Trustpilot. De enkelte reviews
+  // nedenfor er de Trustpilot-anmeldelser, vi citerer på sitet (ikke
+  // direct/interview-kilder).
+  aggregateRating: {
+    "@type": "AggregateRating",
+    ratingValue: TRUSTPILOT_SCHEMA.ratingValue,
+    reviewCount: TRUSTPILOT_SCHEMA.reviewCount,
+    bestRating: 5,
+    worstRating: 1,
+  },
   review: testimonials
     .filter((t) => t.source === "trustpilot")
     .map((t) => ({

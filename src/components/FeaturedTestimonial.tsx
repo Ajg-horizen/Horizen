@@ -8,25 +8,9 @@ import TestimonialCompany from "@/components/TestimonialCompany";
 import { fadeIn } from "@/lib/animations";
 import { getFeaturedTestimonial, type Testimonial } from "@/lib/testimonials";
 
-function TrustpilotStars({ count }: { count: number }) {
-  return (
-    <div className="flex gap-0.5">
-      {Array.from({ length: count }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-6 w-6 items-center justify-center bg-[#00b67a]"
-        >
-          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-white">
-            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-          </svg>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
- * Selve testimonial-indholdet (stjerner + citat + forfatter).
+ * Selve testimonial-indholdet (citat + forfatter). Ingen stjerner:
+ * Trustpilots stjerner må kun vises i deres egne widgets.
  * Eksporteret uden wrapper så forskellige sider kan ombryde den
  * med deres egen sektion-styling (card, bordered, plain osv.)
  */
@@ -38,7 +22,7 @@ export function TestimonialBody({
   /** "responsive" = venstre på mobil, center på desktop. "center" = altid center. "left" = altid venstre. */
   align?: "responsive" | "center" | "left";
 }) {
-  const { quote, rating, author } = testimonial;
+  const { quote, author } = testimonial;
   // Label-hierarki: navn som hovedlinje, role/company/location som subtitle.
   // Fallback til company hvis navn ikke findes (undgå tom hovedlinje).
   const mainLabel = author.name || author.company || "";
@@ -82,9 +66,6 @@ export function TestimonialBody({
       variants={fadeIn}
       className={`max-w-3xl mx-auto ${outerAlign}`}
     >
-      <div className={`mb-8 flex ${flexAlign}`}>
-        <TrustpilotStars count={rating} />
-      </div>
       <blockquote className="text-2xl md:text-3xl font-light leading-relaxed tracking-tight">
         &ldquo;{quote}&rdquo;
       </blockquote>

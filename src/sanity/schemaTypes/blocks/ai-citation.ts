@@ -29,8 +29,8 @@ export const aiCitation = defineType({
       type: "object",
       fieldset: "demo",
       fields: [
-        textField("trustpilotScore", "Trustpilot-score", { required: true, description: 'Den aktuelle score, fx "4,4".' }),
-        textField("trustpilotReviews", "Antal anmeldelser (valgfrit)", { description: "Lad stå tomt for kun at vise scoren." }),
+        textField("trustpilotScore", "Trustpilot-score", { required: true, description: "Vises ikke længere på sitet: Trustpilots regler tillader kun score i deres egne widgets." }),
+        textField("trustpilotReviews", "Antal anmeldelser (valgfrit)", { description: "Vises ikke længere på sitet (Trustpilots regler)." }),
         defineField({ name: "trustpilotUrl", title: "Link til Trustpilot", type: "url" }),
         defineField({ name: "bMaerket", title: "Vis B-mærket", type: "boolean", initialValue: true }),
         defineField({

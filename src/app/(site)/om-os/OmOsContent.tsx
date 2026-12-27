@@ -273,7 +273,6 @@ export default function OmOsContent() {
             stats: [
               { value: "8+", label: "års erfaring" },
               { value: "150+", label: "projekter" },
-              { value: "4,4", label: "på Trustpilot" },
               { value: "1", label: "kontorhund" },
             ],
           }}
